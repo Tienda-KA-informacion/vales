@@ -1,0 +1,3467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Generador de Vales - Primera Mano</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#d4af37">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Vales PM">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+
+  <!-- Motor local 100% offline de direcciones de La Habana (extraído de tienda/primera-mano-informacion) -->
+  <script src="direcciones-habana.js" defer></script>
+
+  <!-- Bibliotecas profesionales (cacheadas por sw.js para uso 100% offline) -->
+  <script src="https://cdn.jsdelivr.net/npm/decimal.js@10.4.3/decimal.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.13/dayjs.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+
+  <style>
+    :root {
+      --gold: #d4af37;
+      --gold-dark: #b8921b;
+      --gold-light: #f3e5ab;
+      --bg-dark: #0d0d0d;
+      --card-bg: #151515;
+      --input-bg: #1f1f1f;
+      --border-color: #333333;
+      --wa-green: #25D366;
+      --wa-dark: #128C7E;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      background-color: #050505;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg-dark);
+      color: #ffffff;
+      width: 100%;
+      max-width: 430px;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding-bottom: 50px;
+      position: relative;
+      box-shadow: 0 0 45px rgba(0, 0, 0, 0.9);
+      border-left: 1px solid #222;
+      border-right: 1px solid #222;
+      overflow-x: hidden;
+    }
+
+    /* Header con estilo idéntico a Primera Mano (mismo ancho en escritorio y celular) */
+    header {
+      width: 100%;
+      text-align: center;
+      padding: 20px 15px 14px 15px;
+      background: linear-gradient(to right, #000000, #1a0f00, #000000);
+      border-bottom: 2px solid var(--gold);
+      box-shadow: 0 4px 25px rgba(212, 175, 55, 0.35);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+    }
+
+    .brand-title {
+      color: var(--gold);
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      text-shadow: 0 0 12px rgba(212, 175, 55, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .brand-subtitle {
+      color: #bbb;
+      font-size: 0.82rem;
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    .container {
+      max-width: 440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    /* Barra de estado y actualización */
+    .update-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #111;
+      border: 1px solid #333;
+      padding: 8px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 0.8rem;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #aaa;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #888;
+    }
+    .status-dot.online {
+      background: #25D366;
+      box-shadow: 0 0 8px #25D366;
+    }
+    .status-dot.offline {
+      background: #ffaa00;
+    }
+
+    .btn-update-check {
+      background: transparent;
+      border: 1px solid rgba(212, 175, 55, 0.5);
+      color: var(--gold);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s;
+    }
+    .btn-update-check:hover {
+      background: var(--gold);
+      color: #000;
+    }
+
+    /* Banner de nueva versión detectada */
+    .new-version-banner {
+      display: none;
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.25), rgba(18, 140, 126, 0.35));
+      border: 1px solid var(--gold);
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      animation: pulseGold 2s infinite alternate;
+    }
+    @keyframes pulseGold {
+      from { box-shadow: 0 0 10px rgba(212, 175, 55, 0.2); }
+      to { box-shadow: 0 0 20px rgba(212, 175, 55, 0.6); }
+    }
+    .new-version-banner span {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #fff;
+    }
+    .btn-apply-update {
+      background: var(--gold);
+      color: #000;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 0.85rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Barra configuración del gestor */
+    .gestor-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #181818;
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+
+    .gestor-info {
+      font-size: 0.9rem;
+      color: #ddd;
+    }
+    .gestor-info strong {
+      color: var(--gold);
+    }
+
+    .btn-gestor {
+      background: rgba(212, 175, 55, 0.15);
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .btn-gestor:hover {
+      background: var(--gold);
+      color: #000;
+    }
+
+    .btn-ver-tarifas {
+      background: linear-gradient(135deg, rgba(37, 211, 102, 0.2), rgba(18, 140, 126, 0.3));
+      border: 1px solid var(--wa-green);
+      color: #25D366;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+      vertical-align: middle;
+    }
+    .btn-ver-tarifas:hover {
+      background: var(--wa-green);
+      color: #000;
+      box-shadow: 0 0 10px rgba(37, 211, 102, 0.4);
+    }
+
+    /* Pestañas selectoras de Vale */
+    .tabs-nav {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      padding: 14px 10px;
+      background: #1a1a1a;
+      border: 2px solid #333;
+      border-radius: 12px;
+      color: #aaa;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.25s ease;
+      text-align: center;
+    }
+
+    .tab-btn.active-mensajeria {
+      background: linear-gradient(135deg, rgba(37, 211, 102, 0.15), rgba(18, 140, 126, 0.25));
+      border-color: var(--wa-green);
+      color: #fff;
+      box-shadow: 0 0 15px rgba(37, 211, 102, 0.25);
+    }
+
+    .tab-btn.active-recoger {
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.2), rgba(184, 146, 27, 0.3));
+      border-color: var(--gold);
+      color: #fff;
+      box-shadow: 0 0 15px rgba(212, 175, 55, 0.25);
+    }
+
+    /* Formulario */
+    .vale-card {
+      background: var(--card-bg);
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 22px 18px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+    }
+
+    .vale-header-title {
+      font-size: 1.35rem;
+      color: var(--gold);
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid rgba(212, 175, 55, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .emoji-preview-badge {
+      font-size: 1.35rem;
+      background: #222;
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      padding: 4px 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .emoji-preview-badge span.text {
+      font-size: 0.75rem;
+      color: #aaa;
+    }
+
+    /* Cuadro de Nota Importante (Opcional) */
+    .nota-card {
+      background: rgba(212, 175, 55, 0.08);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+
+    .nota-card label {
+      color: #ffd966;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nota-card textarea {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      background: #181818;
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.95rem;
+      outline: none;
+      resize: vertical;
+      min-height: 60px;
+    }
+    .nota-card textarea:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 8px rgba(212, 175, 55, 0.4);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      color: #ffffff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    label .icon-placeholder {
+      display: inline-block;
+      width: 24px;
+      text-align: center;
+      font-size: 1.1rem;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    select {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 10px;
+      border: 2px solid var(--border-color);
+      background: var(--input-bg);
+      color: #fff;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 8px rgba(212, 175, 55, 0.4);
+    }
+
+    input[readonly] {
+      background: #141414;
+      color: var(--gold);
+      font-weight: bold;
+      border-color: #444;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Pedidos dinámicos */
+    .pedidos-section {
+      background: #111;
+      border: 1px dashed rgba(212, 175, 55, 0.5);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+
+    .pedidos-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .pedidos-header h4 {
+      color: var(--gold-light);
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .btn-add-item {
+      background: transparent;
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-add-item:hover {
+      background: var(--gold);
+      color: #000;
+    }
+
+    .pedido-item {
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      position: relative;
+    }
+
+    .pedido-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .btn-remove-item {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255, 68, 68, 0.15);
+      border: 1px solid #ff4444;
+      color: #ff6666;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    /* Botón de envío */
+    .btn-submit {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      font-size: 1.15rem;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      letter-spacing: 0.5px;
+      transition: transform 0.15s ease, filter 0.2s ease;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+    }
+
+    .btn-submit:active {
+      transform: scale(0.98);
+    }
+
+    .btn-mensajeria {
+      background: linear-gradient(135deg, #25D366, #128C7E);
+      color: #ffffff;
+      box-shadow: 0 4px 20px rgba(37, 211, 102, 0.35);
+    }
+
+    .btn-recoger {
+      background: linear-gradient(135deg, #d4af37, #b8921b);
+      color: #000000;
+      box-shadow: 0 4px 20px rgba(212, 175, 55, 0.35);
+    }
+
+    /* Modal emergente para Datos del Gestor */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(5px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-box {
+      background: #141414;
+      border: 2px solid var(--gold);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 440px;
+      padding: 24px 20px;
+      position: relative;
+      box-shadow: 0 0 35px rgba(212, 175, 55, 0.25);
+    }
+
+    .modal-box h3 {
+      color: var(--gold);
+      margin-bottom: 16px;
+      font-size: 1.25rem;
+      text-align: center;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      background: transparent;
+      border: none;
+      color: var(--gold);
+      font-size: 1.8rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    /* Banner instalable */
+    .install-banner {
+      display: none;
+      background: linear-gradient(to right, #111, #1e1e1e);
+      border: 1px solid var(--gold);
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .install-banner span {
+      font-size: 0.85rem;
+      color: #eee;
+    }
+
+    .btn-install {
+      background: var(--gold);
+      color: #000;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 0.85rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .notification {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #222;
+      border: 1px solid var(--gold);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      z-index: 2000;
+      display: none;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.8);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Encabezado con estilo de Primera Mano -->
+  <header>
+    <div class="brand-title">
+      <span>👑</span> PRIMERA MANO <span>👑</span>
+    </div>
+    <div class="brand-subtitle">Generador Oficial de Vales para Gestores</div>
+  </header>
+
+  <div class="container">
+
+    <!-- Barra de Conectividad y Actualización Web -->
+    <div class="update-bar">
+      <div class="status-indicator">
+        <span id="status-dot" class="status-dot"></span>
+        <span id="status-text">Detectando conexión...</span>
+      </div>
+      <button class="btn-update-check" onclick="forzarBuscarActualizaciones()">
+        🔄 Buscar cambios
+      </button>
+    </div>
+
+    <!-- Banner si hay nueva versión lista para aplicar -->
+    <div id="new-version-banner" class="new-version-banner">
+      <span>🚀 ¡Hay una versión nueva de la app disponible!</span>
+      <button class="btn-apply-update" onclick="aplicarNuevaVersion()">Actualizar Ahora</button>
+    </div>
+
+    <!-- Banner Instalable PWA -->
+    <div id="install-banner" class="install-banner">
+      <span>📲 ¡Instala esta app en tu pantalla para usarla siempre sin internet!</span>
+      <button id="btn-install" class="btn-install">Instalar</button>
+    </div>
+
+    <!-- Barra de Configuración de Datos del Gestor -->
+    <div class="gestor-bar">
+      <div class="gestor-info">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span>Gestor: <strong id="lbl-gestor-nombre">No configurado</strong></span>
+          <button type="button" class="btn-ver-tarifas" onclick="abrirModalVerTarifas()" title="Ver Tarifas y Notas guardadas">
+            💬 Tarifas
+          </button>
+          <button type="button" class="btn-ver-tarifas" onclick="abrirModalHistorial()" title="Ver Historial local offline">
+            📜 Historial
+          </button>
+        </div>
+        <div style="font-size:0.8rem; color:#999;" id="lbl-gestor-tel">Toca para autocompletar</div>
+      </div>
+      <button class="btn-gestor" onclick="abrirModalGestor()">⚙️ Mis Datos</button>
+    </div>
+
+    <!-- Botón de Importar y Corregir Vales -->
+    <button type="button" onclick="abrirModalImportar()" style="width:100%; padding:14px; background: linear-gradient(135deg, #1f1b2e, #161b33); border: 2px solid var(--gold); border-radius: 12px; color: var(--gold); font-weight: 700; font-size: 1rem; cursor: pointer; margin-bottom: 18px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 15px rgba(212, 175, 55, 0.2); transition: all 0.2s;">
+      📥 Importar y Corregir Vale (Inteligente)
+    </button>
+
+    <!-- Selector de las 2 Opciones de Vales -->
+    <div class="tabs-nav">
+      <button id="tab-btn-mensajeria" class="tab-btn active-mensajeria" onclick="cambiarTipoVale('mensajeria')">
+        🚚 Mensajería
+      </button>
+      <button id="tab-btn-recoger" class="tab-btn" onclick="cambiarTipoVale('recoger')">
+        🏪 Recoger Local
+      </button>
+    </div>
+
+    <!-- ==================== OPCIÓN 1: VALE MENSAJERÍA ==================== -->
+    <div id="view-mensajeria" class="vale-card">
+      <div class="vale-header-title">
+        <span>📝 Factura (Mensajería)</span>
+        <div class="emoji-preview-badge" onclick="rotarEmojiAleatorio()" title="Toca para cambiar emoji">
+          <span id="badge-emoji-m">✨</span>
+          <span class="text">Aleatorio</span>
+        </div>
+      </div>
+
+      <!-- Cuadro Opcional de Nota Importante -->
+      <div class="nota-card">
+        <label for="m-nota">
+          <span>⁉️</span> Nota Importante (Opcional):
+        </label>
+        <textarea id="m-nota" placeholder="Ej: la entrega se debe de realizar después del medio día (déjalo vacío si no aplica)"></textarea>
+      </div>
+
+      <form id="form-mensajeria" onsubmit="event.preventDefault(); procesarEnvioMensajeria();">
+        
+        <div class="form-group">
+          <label for="m-fecha"><span class="icon-placeholder dynamic-emoji">✨</span> Fecha:</label>
+          <input type="date" id="m-fecha" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-nombre"><span class="icon-placeholder dynamic-emoji">✨</span> Nombre del Cliente:</label>
+          <input type="text" id="m-nombre" placeholder="Nombre completo" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-ci"><span class="icon-placeholder dynamic-emoji">✨</span> CI:</label>
+          <input type="text" id="m-ci" placeholder="Carnet de Identidad (Opcional)">
+        </div>
+
+        <div class="form-group">
+          <label for="m-tel"><span class="icon-placeholder dynamic-emoji">✨</span> Teléfono del Cliente:</label>
+          <input type="text" id="m-tel" placeholder="Número de contacto" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-dir"><span class="icon-placeholder dynamic-emoji">✨</span> Dirección del cliente:</label>
+          <input type="text" id="m-dir" placeholder="Dirección detallada y entrecalles" required>
+        </div>
+
+        <!-- Pedidos dinámicos -->
+        <div class="pedidos-section">
+          <div class="pedidos-header">
+            <h4>📦 Artículos a Enviar</h4>
+            <button type="button" class="btn-add-item" onclick="agregarPedidoItem('m')">+ Añadir otro</button>
+          </div>
+          <div id="m-pedidos-container">
+            <!-- Los items de pedido se generan aquí -->
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="m-precio"><span class="icon-placeholder dynamic-emoji">✨</span> Precio del artículo:</label>
+          <input type="text" id="m-precio" placeholder="Ej: $45 USD o 45" oninput="recalcularTotalMensajeria()" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-pago"><span class="icon-placeholder dynamic-emoji">✨</span> Método de pago:</label>
+          <select id="m-pago" onchange="toggleOpcionToque('m')" required>
+            <option value="USD">USD</option>
+            <option value="Moneda nacional 10 pesos por encima del toque">Moneda nacional 10 pesos por encima del toque</option>
+            <option value="Mixta USD MN">Mixta USD MN</option>
+          </select>
+        </div>
+
+        <!-- Opción Precio del Toque (Dinámica si es Moneda Nacional) -->
+        <div id="m-toque-container" class="form-group" style="display:none; background: rgba(212, 175, 55, 0.08); border: 1px dashed var(--gold); border-radius: 12px; padding: 12px;">
+          <label for="m-toque" style="color:var(--gold); font-size:0.92rem; font-weight:700;">
+            📈 Precio del toque (Valor del dólar en el mercado):
+          </label>
+          <input type="number" id="m-toque" placeholder="Ej: 350 o 360" step="any" oninput="recalcularPreciosYTotales('m')" style="padding:12px; margin-top:5px;">
+          <small style="color:#aaa; font-size:0.8rem; margin-top:4px; display:block;">Los precios de los artículos en USD se multiplicarán por esta tasa para convertirlos a Moneda Nacional (CUP).</small>
+        </div>
+
+        <div class="form-group">
+          <label><span class="icon-placeholder dynamic-emoji">✨</span> Precio de la mensajería:</label>
+          <div class="input-row">
+            <input type="text" id="m-precio-mensajeria" placeholder="Cantidad (ej: 2500 o 0)" oninput="recalcularTotalMensajeria()" required>
+            <select id="m-moneda-mensajeria" style="max-width: 120px;" onchange="recalcularTotalMensajeria()" required>
+              <option value="CUP" selected>CUP</option>
+              <option value="USD">USD</option>
+              <option value="MN">MN</option>
+              <option value="MIX">MIX</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="m-devolver"><span class="icon-placeholder dynamic-emoji">✨</span> Dinero a devolver:</label>
+          <input type="text" id="m-devolver" placeholder="Cambio o no / 0 (ej: 5 usd)" value="no" oninput="recalcularTotalMensajeria()" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-total"><span class="icon-placeholder dynamic-emoji">✨</span> Total a Recoger:</label>
+          <input type="text" id="m-total" placeholder="Total a cobrar" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-gestor"><span class="icon-placeholder dynamic-emoji">✨</span> Nombre del gestor:</label>
+          <input type="text" id="m-gestor" placeholder="Tu nombre" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-tel-gestor"><span class="icon-placeholder dynamic-emoji">✨</span> #De teléfono del Gestor:</label>
+          <input type="text" id="m-tel-gestor" placeholder="Tu teléfono" required>
+        </div>
+
+        <div class="form-group">
+          <label for="m-desc-gestor"><span class="icon-placeholder dynamic-emoji">✨</span> Descontar al gestor:</label>
+          <input type="text" id="m-desc-gestor" placeholder="Monto o no / 0" value="no" required>
+        </div>
+
+        <button type="submit" class="btn-submit btn-mensajeria">
+          📲 Enviar al Grupo de WhatsApp
+        </button>
+      </form>
+    </div>
+
+    <!-- ==================== OPCIÓN 2: VALE RECOGER EN EL LOCAL ==================== -->
+    <div id="view-recoger" class="vale-card" style="display:none;">
+      <div class="vale-header-title">
+        <span>📝 Factura (Recoger en el Local)</span>
+        <div class="emoji-preview-badge" onclick="rotarEmojiAleatorio()" title="Toca para cambiar emoji">
+          <span id="badge-emoji-r">✨</span>
+          <span class="text">Aleatorio</span>
+        </div>
+      </div>
+
+      <!-- Cuadro Opcional de Nota Importante -->
+      <div class="nota-card">
+        <label for="r-nota">
+          <span>⁉️</span> Nota Importante (Opcional):
+        </label>
+        <textarea id="r-nota" placeholder="Ej: pasa a recoger después de las 2:00 PM (déjalo vacío si no aplica)"></textarea>
+      </div>
+
+      <form id="form-recoger" onsubmit="event.preventDefault(); procesarEnvioRecoger();">
+        
+        <div class="form-group">
+          <label for="r-fecha"><span class="icon-placeholder dynamic-emoji">✨</span> Fecha:</label>
+          <input type="date" id="r-fecha" required>
+        </div>
+
+        <div class="form-group">
+          <label for="r-nombre"><span class="icon-placeholder dynamic-emoji">✨</span> Nombre del Cliente:</label>
+          <input type="text" id="r-nombre" placeholder="Nombre completo" required>
+        </div>
+
+        <div class="form-group">
+          <label for="r-tel"><span class="icon-placeholder dynamic-emoji">✨</span> #De teléfono del Cliente:</label>
+          <input type="text" id="r-tel" placeholder="Número de contacto" required>
+        </div>
+
+        <!-- Pedidos dinámicos -->
+        <div class="pedidos-section">
+          <div class="pedidos-header">
+            <h4>📦 Artículos a Recoger</h4>
+            <button type="button" class="btn-add-item" onclick="agregarPedidoItem('r')">+ Añadir otro</button>
+          </div>
+          <div id="r-pedidos-container">
+            <!-- Los items de pedido se generan aquí -->
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="r-precio"><span class="icon-placeholder dynamic-emoji">✨</span> Precio del artículo:</label>
+          <input type="text" id="r-precio" placeholder="Ej: $45 USD o 45" oninput="document.getElementById('r-total').value = this.value" required>
+        </div>
+
+        <div class="form-group">
+          <label for="r-pago"><span class="icon-placeholder dynamic-emoji">✨</span> Método de pago:</label>
+          <select id="r-pago" onchange="toggleOpcionToque('r')" required>
+            <option value="USD">USD</option>
+            <option value="Moneda nacional 10 pesos por encima del toque">Moneda nacional 10 pesos por encima del toque</option>
+            <option value="Mixta USD MN">Mixta USD MN</option>
+          </select>
+        </div>
+
+        <!-- Opción Precio del Toque (Dinámica si es Moneda Nacional) -->
+        <div id="r-toque-container" class="form-group" style="display:none; background: rgba(212, 175, 55, 0.08); border: 1px dashed var(--gold); border-radius: 12px; padding: 12px;">
+          <label for="r-toque" style="color:var(--gold); font-size:0.92rem; font-weight:700;">
+            📈 Precio del toque (Valor del dólar en el mercado):
+          </label>
+          <input type="number" id="r-toque" placeholder="Ej: 350 o 360" step="any" oninput="recalcularPreciosYTotales('r')" style="padding:12px; margin-top:5px;">
+          <small style="color:#aaa; font-size:0.8rem; margin-top:4px; display:block;">Los precios de los artículos en USD se multiplicarán por esta tasa para convertirlos a Moneda Nacional (CUP).</small>
+        </div>
+
+        <div class="form-group">
+          <label for="r-total"><span class="icon-placeholder dynamic-emoji">✨</span> Total a Recoger:</label>
+          <input type="text" id="r-total" placeholder="Total a pagar en el local" required>
+        </div>
+
+        <div class="form-group">
+          <label for="r-gestor"><span class="icon-placeholder dynamic-emoji">✨</span> Nombre del gestor:</label>
+          <input type="text" id="r-gestor" placeholder="Tu nombre" required>
+        </div>
+
+        <div class="form-group">
+          <label for="r-tel-gestor"><span class="icon-placeholder dynamic-emoji">✨</span> #De teléfono del Gestor:</label>
+          <input type="text" id="r-tel-gestor" placeholder="Tu teléfono" required>
+        </div>
+
+        <div class="form-group">
+          <label for="r-direccion"><span class="icon-placeholder dynamic-emoji">✨</span> Dirección del local:</label>
+          <input type="text" id="r-direccion" value="Georgia 101 alto entre Constitución y Coliseo . Arroyo Naranjo la Palma" required>
+        </div>
+
+        <button type="submit" class="btn-submit btn-recoger">
+          📲 Enviar al Grupo de WhatsApp
+        </button>
+      </form>
+    </div>
+
+  </div>
+
+  <!-- Modal Datos del Gestor -->
+  <div id="modal-gestor" class="modal-overlay">
+    <div class="modal-box">
+      <button class="modal-close" onclick="cerrarModalGestor()">×</button>
+      <h3>👨‍💼 Datos Fijos del Gestor</h3>
+      <p style="color:#aaa; font-size:0.85rem; margin-bottom:15px; text-align:center;">
+        Guarda tus datos una sola vez para que aparezcan automáticamente en cada vale sin tener que escribirlos.
+      </p>
+      <div class="form-group">
+        <label for="g-nombre">Nombre del gestor:</label>
+        <input type="text" id="g-nombre" placeholder="Tu nombre">
+      </div>
+      <div class="form-group">
+        <label for="g-ci"># CI del Gestor:</label>
+        <input type="text" id="g-ci" placeholder="Tu carnet">
+      </div>
+      <div class="form-group">
+        <label for="g-tel"># De teléfono del Gestor:</label>
+        <input type="text" id="g-tel" placeholder="Tu número">
+      </div>
+
+      <!-- Sección de Memoria Multicapa: Notas y Tarifas de Mensajería -->
+      <div style="margin-top: 15px; border-top: 1px dashed rgba(212, 175, 55, 0.4); padding-top: 12px;">
+        <label for="g-notas-gestor" style="color:var(--gold); font-size:0.92rem; margin-bottom:6px; display:block;">
+          📋 Tarifas & Notas Guardadas (Memoria Multicapa):
+        </label>
+        <textarea id="g-notas-gestor" style="width:100%; min-height:160px; padding:10px; border-radius:8px; border:1px solid #444; background:#1c1c1c; color:#eee; font-family:monospace; font-size:0.85rem; resize:vertical; box-sizing:border-box;" placeholder="Pega aquí tus tarifas de mensajería, zonas o notas personales de trabajo..."></textarea>
+      </div>
+
+      <button type="button" class="btn-submit btn-recoger" onclick="guardarGestor()">
+        💾 Guardar Datos & Memoria
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Visualizador de Tarifas y Notas Guardadas -->
+  <div id="modal-ver-tarifas" class="modal-overlay">
+    <div class="modal-box" style="max-width: 440px; max-height: 88vh; display: flex; flex-direction: column;">
+      <button class="modal-close" onclick="cerrarModalVerTarifas()">×</button>
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+        <span style="font-size:1.4rem;">💬</span>
+        <h3 style="margin:0; font-size:1.25rem;">Tarifas & Notas del Gestor</h3>
+      </div>
+      <p style="color:#aaa; font-size:0.83rem; margin-bottom:10px;">
+        Información guardada en tu Memoria Multicapa. Puedes consultarla o copiarla en cualquier momento:
+      </p>
+      <div style="flex:1; overflow-y:auto; background:#181818; border:1px solid #333; border-radius:10px; padding:14px; margin-bottom:14px;">
+        <pre id="texto-tarifas-display" style="color:#e0e0e0; font-family:monospace; font-size:0.88rem; white-space:pre-wrap; line-height:1.45; margin:0;"></pre>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button type="button" onclick="copiarTarifasAlPortapapeles()" style="flex:1; padding:12px; background:linear-gradient(135deg, #128C7E, #075E54); color:#fff; border:none; border-radius:10px; font-weight:bold; cursor:pointer;">
+          📋 Copiar al Portapapeles
+        </button>
+        <button type="button" onclick="cerrarModalVerTarifas(); abrirModalGestor();" style="padding:12px 16px; background:#222; border:1px solid var(--gold); color:var(--gold); border-radius:10px; font-weight:bold; cursor:pointer;">
+          ✏️ Editar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Catálogo precargado de productos (extraído de Gestores Bot, 100% offline) -->
+  <datalist id="catalogo-productos"></datalist>
+
+  <!-- Modal Importar y Corregir Vale -->
+  <div id="modal-importar" class="modal-overlay">
+    <div class="modal-box" style="max-width: 440px; max-height: 92vh; overflow-y: auto;">
+      <button class="modal-close" onclick="cerrarModalImportar()">×</button>
+      <h3>📥 Pegar, Corregir y Desglosar Vale</h3>
+      <p style="color:#aaa; font-size:0.85rem; margin-bottom:15px; text-align:center;">
+        Pega el texto del vale copiado de WhatsApp. Aplica corrección ortográfica inteligente (catálogo de Gestores), corrige el diseño oficial y desglosa todo en la planilla automáticamente.
+      </p>
+      <div class="form-group">
+        <label for="import-raw-text">Texto copiado de WhatsApp:</label>
+        <textarea id="import-raw-text" style="width:100%; min-height:180px; padding:12px; border-radius:10px; border:2px solid #444; background:#181818; color:#fff; font-family:monospace; font-size:0.9rem; resize:vertical; box-sizing:border-box;" placeholder="Ejemplo:&#10;[17/10 4:37 p. m.] +53 5 1349671: 📝Factura...&#10;Fecha: 17.10.26&#10;Nombre del Cliente: ..."></textarea>
+      </div>
+
+      <div id="import-multi-selector" style="display:none; background:#151520; border:1px solid #6366f1; border-radius:10px; padding:10px; margin-bottom:12px;">
+        <div style="font-size:0.82rem; color:#a5b4fc; font-weight:bold; margin-bottom:6px;">📚 Se detectaron múltiples vales pegados. Elige cuál procesar:</div>
+        <div id="import-multi-buttons" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      </div>
+
+      <div id="import-audit-box" style="display:none; background:#1f1212; border:1px solid #ef4444; border-radius:10px; padding:10px; margin-bottom:12px;">
+        <h4 style="color:#f87171; font-size:0.85rem; margin:0 0 6px 0; font-weight:bold;">🛡️ Auditoría de Calidad y Antifraude (Gestores):</h4>
+        <ul id="import-audit-list" style="font-size:0.79rem; color:#fecaca; padding-left:18px; margin:0; line-height:1.4;"></ul>
+      </div>
+
+      <div id="import-corrections-log" style="display:none; background:#111; border:1px solid #d4af37; border-radius:10px; padding:12px; margin-bottom:12px; max-height:140px; overflow-y:auto;">
+        <h4 style="color:#d4af37; font-size:0.88rem; margin-bottom:6px; font-weight:bold;">✨ Correcciones realizadas:</h4>
+        <ul id="corrections-list" style="font-size:0.8rem; color:#ddd; padding-left:18px; margin:0; line-height:1.4;"></ul>
+      </div>
+
+      <div id="import-preview-box" style="display:none; background:#101810; border:1px solid #25D366; border-radius:10px; padding:12px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+          <h4 style="color:#25D366; font-size:0.88rem; margin:0; font-weight:bold;">📝 Vale Corregido (Ortografía y Diseño):</h4>
+          <div style="display:flex; gap:6px;">
+            <button type="button" onclick="exportarImagenValeModal()" style="background:#d4af37; color:#000; border:none; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:bold; cursor:pointer;">📸 Imagen</button>
+            <button type="button" onclick="copiarValeCorregidoModal()" style="background:#25D366; color:#000; border:none; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:bold; cursor:pointer;">📋 Copiar</button>
+          </div>
+        </div>
+        <pre id="import-preview-text" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:0.82rem; color:#eee; margin:0; max-height:200px; overflow-y:auto; background:#0b0b0b; padding:10px; border-radius:8px;"></pre>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button type="button" class="btn-submit" style="background:linear-gradient(135deg, #d4af37, #b8921b); color:#000; font-weight:800;" onclick="previsualizarValeCorregido()">
+          ✨ Corregir Ortografía, Auditar y Diseño (Motor Orama)
+        </button>
+        <button type="button" class="btn-submit btn-recoger" onclick="procesarImportacion()">
+          ⚡ Desglosar en la Planilla
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Historial Local Offline -->
+  <div id="modal-historial" class="modal-overlay">
+    <div class="modal-box" style="max-width: 440px; max-height: 88vh; display: flex; flex-direction: column;">
+      <button class="modal-close" onclick="cerrarModalHistorial()">×</button>
+      <h3>📜 Historial de Vales (Offline)</h3>
+      <div id="historial-lista" style="overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:10px; margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Toast notificación -->
+  <div id="notification" class="notification"></div>
+
+  <script>
+    // Enlace oficial del grupo de WhatsApp
+    const WHATSAPP_GROUP_LINK = "https://chat.whatsapp.com/Idg5ReXzDR335vztnIvMNr";
+
+    // Catálogo de emojis clásicos y serios
+    const EMOJIS_CLASICOS = [
+      "✨", "💫", "⭐", "🌟", "📜", "📋", "🏷️", "🔖", 
+      "💼", "👑", "⚜️", "💎", "🔹", "🔸", "🔷", "🔶", 
+      "💠", "🔺", "🔻", "▪️", "▫️", "📦", "🛍️", "🎯", 
+      "📍", "📌", "🖊️", "🖋️", "🧾", "🪙", "💳", "⚖️", 
+      "🔑", "🗂️", "🛡️", "🏷"
+    ];
+
+    let currentEmoji = "✨";
+    let swRegistration = null;
+    let newWorkerWaiting = null;
+
+    function obtenerEmojiAleatorio() {
+      const idx = Math.floor(Math.random() * EMOJIS_CLASICOS.length);
+      return EMOJIS_CLASICOS[idx];
+    }
+
+    function aplicarNuevoEmoji(emoji) {
+      currentEmoji = emoji || obtenerEmojiAleatorio();
+      document.querySelectorAll('.dynamic-emoji').forEach(el => {
+        el.textContent = currentEmoji;
+      });
+      const badgeM = document.getElementById('badge-emoji-m');
+      const badgeR = document.getElementById('badge-emoji-r');
+      if (badgeM) badgeM.textContent = currentEmoji;
+      if (badgeR) badgeR.textContent = currentEmoji;
+    }
+
+    function rotarEmojiAleatorio() {
+      let nuevo = obtenerEmojiAleatorio();
+      while (nuevo === currentEmoji) {
+        nuevo = obtenerEmojiAleatorio();
+      }
+      aplicarNuevoEmoji(nuevo);
+      mostrarToast("Icono cambiado: " + nuevo);
+    }
+
+    // Comprobar estado de conexión online/offline
+    function actualizarEstadoConexion() {
+      const dot = document.getElementById('status-dot');
+      const txt = document.getElementById('status-text');
+      if (navigator.onLine) {
+        dot.className = 'status-dot online';
+        txt.textContent = 'En línea (Actualizable)';
+      } else {
+        dot.className = 'status-dot offline';
+        txt.textContent = 'Modo 100% Sin Internet Activo';
+      }
+    }
+
+    window.addEventListener('online', () => {
+      actualizarEstadoConexion();
+      mostrarToast("🌐 Conexión detectada. Verificando si hay actualizaciones...");
+      forzarBuscarActualizaciones();
+    });
+
+    window.addEventListener('offline', () => {
+      actualizarEstadoConexion();
+      mostrarToast("📴 Modo sin internet. La aplicación sigue funcionando 100% offline.");
+    });
+
+    // Inicialización al cargar la página
+    document.addEventListener("DOMContentLoaded", () => {
+      // Estado de red inicial
+      actualizarEstadoConexion();
+
+      // Fecha de hoy por defecto
+      const hoy = new Date().toISOString().split('T')[0];
+      document.getElementById('m-fecha').value = hoy;
+      document.getElementById('r-fecha').value = hoy;
+
+      // Cargar items iniciales
+      agregarPedidoItem('m');
+      agregarPedidoItem('r');
+
+      // Seleccionar un emoji aleatorio serio para la sesión
+      aplicarNuevoEmoji();
+
+      // Restaurar respaldo desde IndexedDB si localStorage fue limpiado, luego cargar formularios
+      restaurarMemoriaMulticapa().finally(() => {
+        cargarDatosGestorEnFormularios();
+      });
+
+      // Registro inteligente del Service Worker (Offline-First + actualización ocasional)
+      registrarServiceWorker();
+    });
+
+    // Intervalo mínimo entre comprobaciones automáticas de actualización (6 horas)
+    const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+    function comprobarActualizacionOcasional(reg) {
+      if (!reg || !navigator.onLine) return;
+      const lastCheck = parseInt(localStorage.getItem('vales_last_update_check') || '0', 10);
+      const now = Date.now();
+      if (now - lastCheck >= UPDATE_CHECK_INTERVAL_MS) {
+        localStorage.setItem('vales_last_update_check', String(now));
+        reg.update().catch(() => {});
+      }
+    }
+
+    // Gestión del Service Worker y Actualizaciones (Offline-First)
+    function registrarServiceWorker() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+          swRegistration = reg;
+
+          // Si ya hay un SW esperando ser activado
+          if (reg.waiting) {
+            notificarNuevaVersion(reg.waiting);
+          }
+
+          // Detectar cuando se descarga un SW nuevo en segundo plano
+          reg.addEventListener('updatefound', () => {
+            const installingWorker = reg.installing;
+            if (!installingWorker) return;
+            installingWorker.addEventListener('statechange', () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                notificarNuevaVersion(installingWorker);
+              }
+            });
+          });
+
+          // Verificar si hay actualizaciones ocasionalmente al abrir si está online
+          comprobarActualizacionOcasional(reg);
+
+          // Volver a comprobar si recupera internet y ya pasó el intervalo
+          window.addEventListener('online', () => {
+            comprobarActualizacionOcasional(reg);
+          });
+        }).catch((err) => {
+          console.warn('Error registrando Service Worker:', err);
+        });
+
+        // Recargar automáticamente cuando el nuevo Service Worker tome control (sin perder datos)
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!refreshing) {
+            refreshing = true;
+            respaldarDatosActualesEnIDB().finally(() => {
+              window.location.reload();
+            });
+          }
+        });
+      }
+    }
+
+    function notificarNuevaVersion(worker) {
+      newWorkerWaiting = worker;
+      const banner = document.getElementById('new-version-banner');
+      if (banner) banner.style.display = 'flex';
+      mostrarToast("✨ ¡Nueva actualización lista! Pulsa 'Actualizar Ahora' (tus datos no se pierden).");
+    }
+
+    async function aplicarNuevaVersion() {
+      // Asegurar respaldo en IndexedDB antes de aplicar la actualización
+      await respaldarDatosActualesEnIDB();
+
+      if (newWorkerWaiting) {
+        newWorkerWaiting.postMessage({ action: 'skipWaiting' });
+      } else if (swRegistration && swRegistration.waiting) {
+        swRegistration.waiting.postMessage({ action: 'skipWaiting' });
+      } else if (navigator.onLine) {
+        if (swRegistration) {
+          await swRegistration.update().catch(() => {});
+          if (swRegistration.waiting) {
+            swRegistration.waiting.postMessage({ action: 'skipWaiting' });
+            return;
+          }
+        }
+        window.location.reload();
+      } else {
+        mostrarToast("⚠️ Sin conexión. La app seguirá funcionando offline con tus datos guardados.");
+      }
+    }
+
+    async function forzarBuscarActualizaciones() {
+      if (!navigator.onLine) {
+        alert("⚠️ No tienes conexión a internet en este momento.\nLa aplicación está funcionando con la versión guardada sin conexión.");
+        return;
+      }
+
+      mostrarToast("Buscando cambios en GitHub...");
+
+      try {
+        localStorage.setItem('vales_last_update_check', String(Date.now()));
+        if (swRegistration) {
+          await swRegistration.update();
+          setTimeout(() => {
+            if (!newWorkerWaiting && !swRegistration.waiting) {
+              mostrarToast("✅ Ya tienes la versión más reciente instalada.");
+            }
+          }, 1500);
+        } else {
+          window.location.reload();
+        }
+      } catch (err) {
+        mostrarToast("No se pudo comprobar la versión.");
+      }
+    }
+
+    // PWA Install Prompt
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const banner = document.getElementById('install-banner');
+      if (banner) banner.style.display = 'flex';
+    });
+
+    document.getElementById('btn-install').addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        document.getElementById('install-banner').style.display = 'none';
+      }
+      deferredPrompt = null;
+    });
+
+    // Alternar entre las pestañas de Mensajería y Recoger en Local
+    function cambiarTipoVale(tipo) {
+      const tabMensajeria = document.getElementById('tab-btn-mensajeria');
+      const tabRecoger = document.getElementById('tab-btn-recoger');
+      const viewMensajeria = document.getElementById('view-mensajeria');
+      const viewRecoger = document.getElementById('view-recoger');
+
+      if (tipo === 'mensajeria') {
+        tabMensajeria.className = 'tab-btn active-mensajeria';
+        tabRecoger.className = 'tab-btn';
+        viewMensajeria.style.display = 'block';
+        viewRecoger.style.display = 'none';
+      } else {
+        tabRecoger.className = 'tab-btn active-recoger';
+        tabMensajeria.className = 'tab-btn';
+        viewRecoger.style.display = 'block';
+        viewMensajeria.style.display = 'none';
+      }
+    }
+
+    // Funciones para ítems de pedidos dinámicos con precio individual
+    function agregarPedidoItem(prefix) {
+      const container = document.getElementById(`${prefix}-pedidos-container`);
+      const count = container.querySelectorAll('.pedido-item').length;
+      
+      const itemDiv = document.createElement('div');
+      itemDiv.className = 'pedido-item';
+      
+      const removeBtn = count > 0 
+        ? `<button type="button" class="btn-remove-item" onclick="eliminarPedidoItem(this, '${prefix}')" title="Eliminar artículo">×</button>` 
+        : '';
+
+      itemDiv.innerHTML = `
+        ${removeBtn}
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div style="position:relative;">
+            <label style="font-size:0.85rem;"><span class="icon-placeholder dynamic-emoji">${currentEmoji}</span> Pedido:</label>
+            <input type="text" class="dyn-pedido" autocomplete="off" onfocus="mostrarSugerenciasProducto(this, '${prefix}')" oninput="mostrarSugerenciasProducto(this, '${prefix}')" onblur="setTimeout(()=>ocultarSugerenciasProducto(this), 220)" onchange="precargarProductoInteligente(this, '${prefix}')" placeholder="Nombre del producto (escribe o elige)" required style="padding:10px; font-size:0.95rem;">
+            <div class="dyn-sugerencias" style="display:none; position:absolute; left:0; right:0; top:100%; z-index:200; background:#141414; border:1px solid #d4af37; border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.85); max-height:190px; overflow-y:auto; margin-top:2px;"></div>
+          </div>
+          <div style="display:flex; gap:10px;">
+            <div style="flex:1;">
+              <label style="font-size:0.85rem;"><span class="icon-placeholder dynamic-emoji">${currentEmoji}</span> Cantidad:</label>
+              <input type="number" class="dyn-cant" value="1" min="1" oninput="recalcularPreciosYTotales('${prefix}')" required style="padding:10px; font-size:0.95rem;">
+            </div>
+            <div style="flex:1;">
+              <label style="font-size:0.85rem;">💰 Precio c/u:</label>
+              <input type="number" class="dyn-precio-unit" placeholder="Ej: 25" step="any" oninput="recalcularPreciosYTotales('${prefix}')" style="padding:10px; font-size:0.95rem;">
+            </div>
+          </div>
+        </div>
+      `;
+      container.appendChild(itemDiv);
+    }
+
+    function eliminarPedidoItem(btn, prefix) {
+      const item = btn.closest('.pedido-item');
+      if (item) {
+        item.remove();
+        recalcularPreciosYTotales(prefix);
+      }
+    }
+
+    // Muestra u oculta el input de tasa del Toque según el método de pago seleccionado
+    function toggleOpcionToque(prefix) {
+      const pSel = document.getElementById(`${prefix}-pago`).value;
+      const cToque = document.getElementById(`${prefix}-toque-container`);
+      const esMN = pSel.toLowerCase().includes('nacional');
+      cToque.style.display = esMN ? 'block' : 'none';
+      recalcularPreciosYTotales(prefix);
+    }
+
+    // Recalcula la suma de los precios de todos los artículos individuales y actualiza el total
+    function recalcularPreciosYTotales(prefix) {
+      const container = document.getElementById(`${prefix}-pedidos-container`);
+      let sumaUSD = 0;
+      let etiquetasArtUSD = [];
+      let totalUnidades = 0;
+
+      container.querySelectorAll('.pedido-item').forEach(item => {
+        const cant = parseFloat(item.querySelector('.dyn-cant').value) || 1;
+        const pUnit = parseFloat(item.querySelector('.dyn-precio-unit').value) || 0;
+        if (pUnit > 0) {
+          const sub = (typeof Decimal !== 'undefined') ? new Decimal(cant).times(pUnit).toNumber() : (cant * pUnit);
+          sumaUSD = (typeof Decimal !== 'undefined') ? new Decimal(sumaUSD).plus(sub).toNumber() : (sumaUSD + sub);
+          totalUnidades += cant;
+          etiquetasArtUSD.push(cant > 1 ? `${cant}x${pUnit}` : `${pUnit}`);
+        }
+      });
+
+      const pSel = document.getElementById(`${prefix}-pago`).value;
+      const esMN = pSel.toLowerCase().includes('nacional');
+      const tasaToque = parsearMontoCUP(document.getElementById(`${prefix}-toque`).value) || 0;
+
+      const campoPrecioArt = document.getElementById(`${prefix}-precio`);
+
+      if (sumaUSD > 0) {
+        if (esMN && tasaToque > 0) {
+          const sumaCUP = Math.round(sumaUSD * tasaToque);
+          if (etiquetasArtUSD.length > 1 || totalUnidades > 1) {
+            campoPrecioArt.value = `${etiquetasArtUSD.join(', ')} USD (${sumaCUP.toLocaleString('es-ES')} CUP @ ${tasaToque})`;
+          } else {
+            campoPrecioArt.value = `${sumaUSD} USD (${sumaCUP.toLocaleString('es-ES')} CUP @ ${tasaToque})`;
+          }
+        } else {
+          if (etiquetasArtUSD.length > 1 || totalUnidades > 1) {
+            campoPrecioArt.value = `${etiquetasArtUSD.join(', ')} (Total: ${sumaUSD} USD)`;
+          } else {
+            campoPrecioArt.value = `${sumaUSD} USD`;
+          }
+        }
+      }
+
+      if (prefix === 'm') {
+        recalcularTotalMensajeria();
+      } else {
+        if (esMN && tasaToque > 0 && sumaUSD > 0) {
+          const sumaCUP = Math.round(sumaUSD * tasaToque);
+          document.getElementById('r-total').value = `${sumaCUP.toLocaleString('es-ES')} CUP`;
+        } else {
+          document.getElementById('r-total').value = sumaUSD > 0 ? `${sumaUSD} USD` : campoPrecioArt.value;
+        }
+      }
+    }
+
+    // Cálculo automático de total para mensajería (Incluye Dinero a Devolver y convierte a Toque/MN si aplica)
+    function recalcularTotalMensajeria() {
+      const container = document.getElementById('m-pedidos-container');
+      let sumaArtUSD = 0;
+      let subtotalesArrayUSD = [];
+
+      container.querySelectorAll('.pedido-item').forEach(item => {
+        const cant = parseFloat(item.querySelector('.dyn-cant').value) || 1;
+        const pUnit = parseFloat(item.querySelector('.dyn-precio-unit').value) || 0;
+        if (pUnit > 0) {
+          const sub = (typeof Decimal !== 'undefined') ? new Decimal(cant).times(pUnit).toNumber() : (cant * pUnit);
+          sumaArtUSD = (typeof Decimal !== 'undefined') ? new Decimal(sumaArtUSD).plus(sub).toNumber() : (sumaArtUSD + sub);
+          subtotalesArrayUSD.push(sub);
+        }
+      });
+
+      // Si no hay precios en los items individuales, intentar leer el campo de precio general (sin mezclar paréntesis)
+      if (sumaArtUSD === 0) {
+        const precioArtStr = (document.getElementById('m-precio').value || '').replace(/\([^)]*\)/g, ' ');
+        const mNum = precioArtStr.match(/\d+(?:[.,]\d+)?/);
+        if (mNum) {
+          const numArt = parseFloat(mNum[0].replace(',', '.'));
+          if (!isNaN(numArt)) sumaArtUSD = numArt;
+        }
+      }
+
+      const pSel = document.getElementById('m-pago').value;
+      const esMN = pSel.toLowerCase().includes('nacional');
+      const tasaToque = parsearMontoCUP(document.getElementById('m-toque').value) || 0;
+
+      // Dinero a devolver (corregido: ya NO ignora montos con cero como "10", "20usd", "50", "2000 cup")
+      const devolverStr = document.getElementById('m-devolver').value.trim();
+      let devolverUSD = 0;
+      let devolverEsCUP = /\b(cup|mn|pesos?)\b/i.test(devolverStr);
+      let devolverCUPDirecto = 0;
+      if (devolverStr && !/^(?:no|ningun[oa]?|nada|0|0\s*(?:usd|cup|mn)|-)$/i.test(devolverStr)) {
+        let mDev = devolverStr.match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/);
+        if (mDev) {
+          if (devolverEsCUP) {
+            devolverCUPDirecto = parsearMontoCUP(mDev[0]);
+          } else {
+            devolverUSD = parseFloat(mDev[0].replace(',', '.')) || 0;
+          }
+        }
+      }
+
+      // Mensajería (NO descuenta automáticamente "Descontar al gestor"; el usuario decide)
+      const precioMenStr = document.getElementById('m-precio-mensajeria').value.trim();
+      const monMen = document.getElementById('m-moneda-mensajeria').value;
+      const numMen = monMen === 'USD'
+        ? (parseFloat(precioMenStr.replace(',', '.').replace(/[^\d.]/g, '')) || 0)
+        : (parsearMontoCUP(precioMenStr) || 0);
+
+      const campoTotal = document.getElementById('m-total');
+
+      if (esMN && tasaToque > 0) {
+        // Modo Moneda Nacional con tasa del Toque (algoritmo exacto de Gestores Bot)
+        let artCUP = Math.round(sumaArtUSD * tasaToque);
+        let devCUP = devolverEsCUP ? devolverCUPDirecto : Math.round(devolverUSD * tasaToque);
+        let totalCUP = artCUP + devCUP;
+        
+        let detalleCUP = "";
+        let preciosArrayCUP = subtotalesArrayUSD.map(p => Math.round(p * tasaToque));
+        if (devCUP > 0 && preciosArrayCUP.length > 0) {
+          detalleCUP = `${preciosArrayCUP.join(',')} mas ${devCUP} d ( Total: ${totalCUP.toLocaleString('es-ES')} CUP )`;
+        } else if (devCUP > 0 && artCUP > 0) {
+          detalleCUP = `${artCUP} mas ${devCUP} d ( Total: ${totalCUP.toLocaleString('es-ES')} CUP )`;
+        } else {
+          detalleCUP = `${totalCUP.toLocaleString('es-ES')} CUP`;
+        }
+
+        if (totalCUP > 0 && numMen > 0) {
+          if (monMen === 'USD') {
+            campoTotal.value = `${detalleCUP} más ${numMen} USD`;
+          } else {
+            // Ambos en moneda nacional (CUP / MN): se suman en el total
+            let granTotalCUP = totalCUP + numMen;
+            campoTotal.value = `${detalleCUP} más ${numMen} ${monMen} = ${granTotalCUP.toLocaleString('es-ES')} CUP`;
+          }
+        } else if (totalCUP > 0 && numMen === 0) {
+          campoTotal.value = detalleCUP;
+        } else if (totalCUP === 0 && numMen > 0) {
+          campoTotal.value = `${numMen} ${monMen}`;
+        }
+      } else {
+        // Modo estándar USD
+        let totalUSD = sumaArtUSD + devolverUSD;
+        let detalleUSD = "";
+        if (devolverUSD > 0 && subtotalesArrayUSD.length > 0) {
+          detalleUSD = `${subtotalesArrayUSD.join(',')} mas ${devolverUSD} d ( Total: ${totalUSD} USD )`;
+        } else if (devolverUSD > 0 && sumaArtUSD > 0) {
+          detalleUSD = `${sumaArtUSD} mas ${devolverUSD} d ( Total: ${totalUSD} USD )`;
+        } else {
+          detalleUSD = `${totalUSD} USD`;
+        }
+
+        if (totalUSD > 0 && numMen > 0) {
+          if (monMen === 'USD') {
+            campoTotal.value = `${totalUSD + numMen} USD`;
+          } else {
+            campoTotal.value = `${detalleUSD} más ${numMen} ${monMen}`;
+          }
+        } else if (totalUSD > 0 && numMen === 0) {
+          campoTotal.value = detalleUSD;
+        } else if (totalUSD === 0 && numMen > 0) {
+          campoTotal.value = `${numMen} ${monMen}`;
+        }
+      }
+    }
+
+    // Modal de Gestor y LocalStorage con Memoria Multicapa (LocalStorage + Fallback)
+    function abrirModalGestor() {
+      document.getElementById('g-nombre').value = localStorage.getItem('gestor_nombre') || '';
+      document.getElementById('g-ci').value = localStorage.getItem('gestor_ci') || '';
+      document.getElementById('g-tel').value = localStorage.getItem('gestor_tel') || '';
+      
+      let notasGuardadas = localStorage.getItem('gestor_notas_tarifas') || '';
+      if (!notasGuardadas && window.sessionStorage) {
+        notasGuardadas = sessionStorage.getItem('gestor_notas_tarifas_backup') || '';
+      }
+      document.getElementById('g-notas-gestor').value = notasGuardadas;
+
+      document.getElementById('modal-gestor').style.display = 'flex';
+    }
+
+    function cerrarModalGestor() {
+      document.getElementById('modal-gestor').style.display = 'none';
+    }
+
+    // Funciones para el visualizador rápido de Tarifas (botón con icono de mensaje 💬)
+    function abrirModalVerTarifas() {
+      let contenido = localStorage.getItem('gestor_notas_tarifas');
+      if (!contenido && window.sessionStorage) {
+        contenido = sessionStorage.getItem('gestor_notas_tarifas_backup');
+      }
+      if (!contenido || !contenido.trim()) {
+        contenido = "ℹ️ Aún no has guardado información sobre tarifas o notas.\n\nPuedes pegarlas y guardarlas en cualquier momento pulsando en '⚙️ Mis Datos'.";
+      }
+      document.getElementById('texto-tarifas-display').textContent = contenido;
+      document.getElementById('modal-ver-tarifas').style.display = 'flex';
+    }
+
+    function cerrarModalVerTarifas() {
+      document.getElementById('modal-ver-tarifas').style.display = 'none';
+    }
+
+    async function copiarTarifasAlPortapapeles() {
+      const texto = document.getElementById('texto-tarifas-display').textContent;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(texto);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = texto;
+          ta.style.position = "fixed";
+          ta.style.left = "-999999px";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        mostrarToast("📋 Tarifas copiadas al portapapeles.");
+      } catch (err) {
+        mostrarToast("No se pudo copiar.");
+      }
+    }
+
+    // Memoria Multicapa real: IndexedDB + localStorage (protege los datos ante actualizaciones)
+    const IDB_NAME = 'vales_pm_db';
+    const IDB_STORE = 'user_data';
+    const USER_DATA_KEYS = ['gestor_nombre', 'gestor_ci', 'gestor_tel', 'gestor_notas_tarifas', 'vales_productos_aprendidos', 'vales_historial_local'];
+
+    function abrirIDB() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('IndexedDB no disponible'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function guardarEnIDB(clave, valor) {
+      try {
+        const db = await abrirIDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(valor, clave);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {}
+    }
+
+    async function leerDeIDB(clave) {
+      try {
+        const db = await abrirIDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(clave);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return undefined;
+      }
+    }
+
+    async function respaldarDatosActualesEnIDB() {
+      for (const k of USER_DATA_KEYS) {
+        const val = localStorage.getItem(k);
+        if (val !== null) {
+          await guardarEnIDB(k, val);
+        }
+      }
+    }
+
+    async function restaurarMemoriaMulticapa() {
+      for (const k of USER_DATA_KEYS) {
+        const localVal = localStorage.getItem(k);
+        if (!localVal) {
+          const idbVal = await leerDeIDB(k);
+          if (idbVal !== undefined && idbVal !== null && idbVal !== '') {
+            localStorage.setItem(k, idbVal);
+          }
+        } else {
+          // Mantener sincronizado en IndexedDB
+          await guardarEnIDB(k, localVal);
+        }
+      }
+    }
+
+    function guardarGestor() {
+      const nombre = document.getElementById('g-nombre').value.trim();
+      const ci = document.getElementById('g-ci').value.trim();
+      const tel = document.getElementById('g-tel').value.trim();
+      const notas = document.getElementById('g-notas-gestor').value;
+
+      if (nombre) localStorage.setItem('gestor_nombre', nombre);
+      if (ci) localStorage.setItem('gestor_ci', ci);
+      if (tel) localStorage.setItem('gestor_tel', tel);
+      if (notas !== null && notas !== undefined) localStorage.setItem('gestor_notas_tarifas', notas);
+
+      // Memoria multicapa real: Guardar también en IndexedDB + sessionStorage de respaldo
+      respaldarDatosActualesEnIDB();
+      try {
+        if (window.sessionStorage) {
+          sessionStorage.setItem('gestor_notas_tarifas_backup', notas);
+        }
+      } catch (e) {}
+
+      cargarDatosGestorEnFormularios();
+      cerrarModalGestor();
+      mostrarToast("✅ Datos y Memoria Multicapa guardados.");
+    }
+
+    function cargarDatosGestorEnFormularios() {
+      const nombre = localStorage.getItem('gestor_nombre');
+      const tel = localStorage.getItem('gestor_tel');
+
+      if (nombre) {
+        document.getElementById('lbl-gestor-nombre').innerText = nombre;
+        document.getElementById('m-gestor').value = nombre;
+        document.getElementById('r-gestor').value = nombre;
+      }
+      if (tel) {
+        document.getElementById('lbl-gestor-tel').innerText = "Tel: " + tel;
+        document.getElementById('m-tel-gestor').value = tel;
+        document.getElementById('r-tel-gestor').value = tel;
+      }
+    }
+
+    let toastTimeout = null;
+    function mostrarToast(mensaje) {
+      const t = document.getElementById('notification');
+      if (!t) return;
+      t.innerText = mensaje;
+      t.style.display = 'block';
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        t.style.display = 'none';
+      }, 3500);
+    }
+
+    // Redirección y copiado al portapapeles
+    async function redirigirYCopiar(textoVale) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(textoVale);
+        } else {
+          const textArea = document.createElement("textarea");
+          textArea.value = textoVale;
+          textArea.style.position = "fixed";
+          textArea.style.left = "-999999px";
+          textArea.style.top = "-999999px";
+          document.body.appendChild(textArea);
+          textArea.focus();
+          textArea.select();
+          document.execCommand('copy');
+          textArea.remove();
+        }
+      } catch (err) {
+        console.warn("No se pudo copiar automáticamente:", err);
+      }
+
+      alert("✅ ¡Vale generado con éxito!\n\n📋 El texto del vale ha sido copiado al portapapeles con el icono " + currentEmoji + ".\nAhora serás redirigido al grupo oficial de WhatsApp.");
+      
+      // Rotar el emoji para la siguiente generación automáticamente
+      rotarEmojiAleatorio();
+
+      // Redirigir al enlace del grupo
+      window.location.href = WHATSAPP_GROUP_LINK;
+    }
+
+    // ==================== GENERAR MENSAJERÍA ====================
+    function procesarEnvioMensajeria() {
+      const ids = ['m-fecha', 'm-nombre', 'm-tel', 'm-dir', 'm-precio', 'm-pago', 'm-precio-mensajeria', 'm-total', 'm-devolver', 'm-gestor', 'm-tel-gestor', 'm-desc-gestor'];
+      for (let i = 0; i < ids.length; i++) {
+        const val = document.getElementById(ids[i]).value.trim();
+        if (!val) {
+          alert('⚠️ Por favor completa todos los campos del vale de mensajería.');
+          document.getElementById(ids[i]).focus();
+          return;
+        }
+      }
+
+      const pedidoItems = document.querySelectorAll('#m-pedidos-container .pedido-item');
+      let pedidosValidos = true;
+      pedidoItems.forEach(item => {
+        const p = item.querySelector('.dyn-pedido').value.trim();
+        const c = item.querySelector('.dyn-cant').value.trim();
+        if (!p || !c) pedidosValidos = false;
+      });
+
+      if (!pedidosValidos || pedidoItems.length === 0) {
+        alert('⚠️ Por favor ingresa al menos un pedido y su cantidad.');
+        return;
+      }
+
+      // Regla estricta de fecha: solo HOY o MAÑANA (si excede, corrige a HOY)
+      const fCheckM = validarYCorregirFechaEstricta(document.getElementById("m-fecha").value);
+      if (fCheckM.corregida) {
+        document.getElementById("m-fecha").value = fCheckM.fecha;
+        mostrarToast(`📅 Fecha fuera de rango corregida automáticamente a hoy (${fCheckM.fecha}).`);
+      }
+
+      // Si eligió Moneda Nacional y no llenó "Valor del dólar", pedirle que lo llene (solo para el valor del producto)
+      const esPagoMNM = document.getElementById("m-pago").value.toLowerCase().includes('nacional');
+      const tasaM = parsearMontoCUP(document.getElementById("m-toque").value) || 0;
+      if (esPagoMNM && tasaM < 100) {
+        alertaElegante('💱 Falta el Valor del dólar', 'Seleccionaste Moneda Nacional. Por favor llena el campo "Valor del dólar" (ej: 320) para calcular el valor del producto.', 'warning');
+        document.getElementById("m-toque").focus();
+        return;
+      }
+
+      // Recalcular siempre el total oficial (productos + devolver + mensajería CUP) antes de enviar
+      recalcularTotalMensajeria();
+
+      const e = '🪀'; // Yoyo oficial para Mensajería
+      const nota = document.getElementById('m-nota').value.trim();
+
+      let mensaje = "🪀 _Factura a llenar por los gestores (Mensajería)_\n\n";
+
+      // Si hay nota importante opcional, se agrega al inicio
+      if (nota) {
+        mensaje += "⁉️⁉️ _Importante:_ " + nota + " ⁉️⁉️\n\n";
+      }
+
+      mensaje += `${e} _Fecha:_ ` + document.getElementById("m-fecha").value + "\n";
+      mensaje += `${e} _Nombre del Cliente:_ ` + document.getElementById("m-nombre").value.trim() + "\n";
+      const ciVal = document.getElementById("m-ci").value.trim();
+      if (ciVal) {
+        mensaje += `${e} _CI:_ ` + ciVal + "\n";
+      }
+      mensaje += `${e} _Teléfono del Cliente:_ ` + document.getElementById("m-tel").value.trim() + "\n";
+      mensaje += `${e} _Dirección del cliente:_ ` + document.getElementById("m-dir").value.trim() + "\n";
+      
+      let arrPedidosTexto = [];
+      let arrCantidadesTexto = [];
+
+      pedidoItems.forEach(item => {
+        let p = item.querySelector('.dyn-pedido').value.trim();
+        let c = item.querySelector('.dyn-cant').value.trim();
+        let pu = item.querySelector('.dyn-precio-unit').value.trim();
+        p = p.replace(/,+$/, '').trim();
+        aprenderProductoEnMemoria(p, pu);
+        
+        if (/^\d+\s+/i.test(p)) {
+          arrPedidosTexto.push(p);
+        } else {
+          arrPedidosTexto.push(`${c} ${p}`);
+        }
+        arrCantidadesTexto.push(c);
+      });
+
+      const pedidosStr = arrPedidosTexto.join(', ');
+      mensaje += `${e} _Pedido:_ ` + pedidosStr + "\n";
+      mensaje += `${e} _Cantidad:_ ` + arrCantidadesTexto.join(', ') + "\n";
+
+      mensaje += `${e} _Precio del artículo:_ ` + document.getElementById("m-precio").value.trim() + "\n";
+      mensaje += `${e} _Método de pago:_ ` + document.getElementById("m-pago").value + "\n";
+      mensaje += `${e} _Precio de la mensajería:_ ` + document.getElementById("m-precio-mensajeria").value.trim() + " " + document.getElementById("m-moneda-mensajeria").value + "\n";
+      mensaje += `${e} _Total a Recoger:_ ` + document.getElementById("m-total").value.trim() + "\n";
+      mensaje += `${e} _Dinero a devolver:_ ` + document.getElementById("m-devolver").value.trim() + "\n";
+      if (tasaM >= 100) {
+        mensaje += `${e} _Valor del dólar:_ ` + tasaM + "\n";
+      }
+      mensaje += `${e} _Nombre del gestor:_ ` + document.getElementById("m-gestor").value.trim() + "\n";
+      mensaje += `${e} _Teléfono del Gestor:_ ` + document.getElementById("m-tel-gestor").value.trim() + "\n";
+      mensaje += `${e} _Descontar al gestor:_ ` + document.getElementById("m-desc-gestor").value.trim() + "\n";
+
+      guardarValeEnHistorial(mensaje, document.getElementById("m-tel").value.trim(), pedidosStr);
+      redirigirYCopiar(mensaje);
+    }
+
+    // ==================== GENERAR RECOGER EN LOCAL ====================
+    function procesarEnvioRecoger() {
+      const ids = ['r-fecha', 'r-nombre', 'r-tel', 'r-precio', 'r-pago', 'r-total', 'r-gestor', 'r-tel-gestor'];
+      for (let i = 0; i < ids.length; i++) {
+        const val = document.getElementById(ids[i]).value.trim();
+        if (!val) {
+          alert('⚠️ Por favor completa todos los campos del vale de recogida en local.');
+          document.getElementById(ids[i]).focus();
+          return;
+        }
+      }
+
+      const pedidoItems = document.querySelectorAll('#r-pedidos-container .pedido-item');
+      let pedidosValidos = true;
+      pedidoItems.forEach(item => {
+        const p = item.querySelector('.dyn-pedido').value.trim();
+        const c = item.querySelector('.dyn-cant').value.trim();
+        if (!p || !c) pedidosValidos = false;
+      });
+
+      if (!pedidosValidos || pedidoItems.length === 0) {
+        alert('⚠️ Por favor ingresa al menos un pedido y su cantidad.');
+        return;
+      }
+
+      // Regla estricta de fecha: solo HOY o MAÑANA (si excede, corrige a HOY)
+      const fCheckR = validarYCorregirFechaEstricta(document.getElementById("r-fecha").value);
+      if (fCheckR.corregida) {
+        document.getElementById("r-fecha").value = fCheckR.fecha;
+        mostrarToast(`📅 Fecha fuera de rango corregida automáticamente a hoy (${fCheckR.fecha}).`);
+      }
+
+      // Si eligió Moneda Nacional y no llenó "Valor del dólar", pedirle que lo llene (solo para el valor del producto)
+      const esPagoMNR = document.getElementById("r-pago").value.toLowerCase().includes('nacional');
+      const tasaR = parsearMontoCUP(document.getElementById("r-toque").value) || 0;
+      if (esPagoMNR && tasaR < 100) {
+        alertaElegante('💱 Falta el Valor del dólar', 'Seleccionaste Moneda Nacional. Por favor llena el campo "Valor del dólar" (ej: 320) para calcular el valor del producto.', 'warning');
+        document.getElementById("r-toque").focus();
+        return;
+      }
+
+      // Recalcular siempre el total oficial (solo productos, sin mensajería) antes de enviar
+      recalcularPreciosYTotales('r');
+
+      const e = '🏠'; // Casa oficial para Recoger en el Local
+      const nota = document.getElementById('r-nota').value.trim();
+
+      let mensaje = "🏠 _Factura a llenar por los gestores (Recoger en el local)_\n\n";
+
+      // Si hay nota importante opcional, se agrega al inicio
+      if (nota) {
+        mensaje += "⁉️⁉️ _Importante:_ " + nota + " ⁉️⁉️\n\n";
+      }
+
+      mensaje += `${e} _Fecha:_ ` + document.getElementById("r-fecha").value + "\n";
+      mensaje += `${e} _Nombre del Cliente:_ ` + document.getElementById("r-nombre").value.trim() + "\n";
+      mensaje += `${e} _Teléfono del Cliente:_ ` + document.getElementById("r-tel").value.trim() + "\n";
+      
+      let arrPedidosTexto = [];
+      let arrCantidadesTexto = [];
+
+      pedidoItems.forEach(item => {
+        let p = item.querySelector('.dyn-pedido').value.trim();
+        let c = item.querySelector('.dyn-cant').value.trim();
+        let pu = item.querySelector('.dyn-precio-unit').value.trim();
+        p = p.replace(/,+$/, '').trim();
+        aprenderProductoEnMemoria(p, pu);
+        
+        if (/^\d+\s+/i.test(p)) {
+          arrPedidosTexto.push(p);
+        } else {
+          arrPedidosTexto.push(`${c} ${p}`);
+        }
+        arrCantidadesTexto.push(c);
+      });
+
+      const pedidosStr = arrPedidosTexto.join(', ');
+      mensaje += `${e} _Pedido:_ ` + pedidosStr + "\n";
+      mensaje += `${e} _Cantidad:_ ` + arrCantidadesTexto.join(', ') + "\n";
+
+      mensaje += `${e} _Precio del artículo:_ ` + document.getElementById("r-precio").value.trim() + "\n";
+      mensaje += `${e} _Método de pago:_ ` + document.getElementById("r-pago").value + "\n";
+      mensaje += `${e} _Total a Recoger:_ ` + document.getElementById("r-total").value.trim() + "\n";
+      if (tasaR >= 100) {
+        mensaje += `${e} _Valor del dólar:_ ` + tasaR + "\n";
+      }
+      mensaje += `${e} _Nombre del gestor:_ ` + document.getElementById("r-gestor").value.trim() + "\n";
+      mensaje += `${e} _Teléfono del Gestor:_ ` + document.getElementById("r-tel-gestor").value.trim() + "\n";
+      mensaje += `${e} _Dirección del local:_ ` + document.getElementById("r-direccion").value.trim() + "\n";
+
+      guardarValeEnHistorial(mensaje, document.getElementById("r-tel").value.trim(), pedidosStr);
+      redirigirYCopiar(mensaje);
+    }
+
+    // ==================== ALGORITMO ROBUSTO DE IMPORTACIÓN Y CORRECCIÓN ====================
+    function abrirModalImportar() {
+      document.getElementById('import-raw-text').value = '';
+      document.getElementById('import-corrections-log').style.display = 'none';
+      document.getElementById('corrections-list').innerHTML = '';
+      document.getElementById('modal-importar').style.display = 'flex';
+    }
+
+    function cerrarModalImportar() {
+      document.getElementById('modal-importar').style.display = 'none';
+    }
+
+    // Convierte caracteres unicode matemáticos y en negrita a letras estándar ASCII
+    function desnormalizarTextoUnicode(str) {
+      if (!str) return '';
+      let res = '';
+      for (let i = 0; i < str.length; i++) {
+        let cp = str.codePointAt(i);
+        // Negrita Serif Mayúsculas (U+1D400 .. U+1D419) -> A..Z
+        if (cp >= 0x1D400 && cp <= 0x1D419) {
+          res += String.fromCharCode(65 + (cp - 0x1D400));
+          i++; // Surrogate pair
+        }
+        // Negrita Serif Minúsculas (U+1D41A .. U+1D433) -> a..z
+        else if (cp >= 0x1D41A && cp <= 0x1D433) {
+          res += String.fromCharCode(97 + (cp - 0x1D41A));
+          i++;
+        }
+        // Negrita Cursiva Mayúsculas (U+1D468 .. U+1D481)
+        else if (cp >= 0x1D468 && cp <= 0x1D481) {
+          res += String.fromCharCode(65 + (cp - 0x1D468));
+          i++;
+        }
+        // Negrita Cursiva Minúsculas (U+1D482 .. U+1D49B)
+        else if (cp >= 0x1D482 && cp <= 0x1D49B) {
+          res += String.fromCharCode(97 + (cp - 0x1D482));
+          i++;
+        }
+        // Cursiva Matemática
+        else if (cp >= 0x1D434 && cp <= 0x1D44D) {
+          res += String.fromCharCode(65 + (cp - 0x1D434));
+          i++;
+        }
+        else if (cp >= 0x1D44E && cp <= 0x1D467) {
+          res += String.fromCharCode(97 + (cp - 0x1D44E));
+          i++;
+        }
+        // Sans-Serif Negrita (U+1D5D4 .. U+1D607)
+        else if (cp >= 0x1D5D4 && cp <= 0x1D5ED) {
+          res += String.fromCharCode(65 + (cp - 0x1D5D4));
+          i++;
+        }
+        else if (cp >= 0x1D5EE && cp <= 0x1D607) {
+          res += String.fromCharCode(97 + (cp - 0x1D5EE));
+          i++;
+        }
+        else {
+          res += str[i];
+        }
+      }
+      return res;
+    }
+
+    // =========================================================================
+    // MOTOR INTELIGENTE DE PRECARGA Y CORRECCIÓN (EXTRAÍDO DE GESTORES BOT)
+    // Basado en el catálogo real de ~600 vales (100% offline)
+    // =========================================================================
+    const CATALOGO_PRODUCTOS_GESTORES = [
+      { nombre: "Ventilador de pared", precio: 30 },
+      { nombre: "Ventilador de pared Dawang", precio: 30 },
+      { nombre: "Ventilador de pedestal", precio: 25 },
+      { nombre: "Ventilador de pedestal de 18 pulgadas", precio: 24 },
+      { nombre: "Ventilador recargable", precio: 37 },
+      { nombre: "Ventilador F6", precio: 37 },
+      { nombre: "Ventilador 3 en 1", precio: 35 },
+      { nombre: "Olla Reina", precio: 52 },
+      { nombre: "Olla Reina Houselux", precio: 47 },
+      { nombre: "Olla Reina Milexus", precio: 52 },
+      { nombre: "Olla Reina Milexus de 6 litros", precio: 52 },
+      { nombre: "Olla Reina RCA", precio: 52 },
+      { nombre: "Olla Reina JM", precio: 49 },
+      { nombre: "Olla Reina roja", precio: 46 },
+      { nombre: "Olla Reina 7 litros", precio: 55 },
+      { nombre: "Olla Reina Bravoking", precio: 50 },
+      { nombre: "Sartén eléctrico", precio: 32 },
+      { nombre: "Juego de sartenes", precio: 25 },
+      { nombre: "Freidora de aire", precio: 48 },
+      { nombre: "Freidora de aire 5 litros", precio: 48 },
+      { nombre: "Cafetera eléctrica", precio: 28 },
+      { nombre: "Cafetera", precio: 28 },
+      { nombre: "Batidora", precio: 25 },
+      { nombre: "Arrocera eléctrica", precio: 28 },
+      { nombre: "Arrocera eléctrica de 1.5 litros", precio: 28 },
+      { nombre: "Olla arrocera", precio: 27 },
+      { nombre: "Fogón de petróleo", precio: 15 },
+      { nombre: "Cocina de petróleo", precio: 16 },
+      { nombre: "Cocina infrarroja de 3500W", precio: 35 },
+      { nombre: "Cocina infrarroja 3500W Garuda", precio: 35 },
+      { nombre: "Cocina de inducción", precio: 35 },
+      { nombre: "Plancha de ropa", precio: 15 },
+      { nombre: "Plancha Royal", precio: 15 },
+      { nombre: "Cajita HD", precio: 23 },
+      { nombre: "Juego de ollas de micropresión", precio: 25 },
+      { nombre: "Sandwichera", precio: 22 },
+      { nombre: "Extractor de grasa", precio: 45 },
+      { nombre: "Dispensador de agua", precio: 60 },
+      { nombre: "Televisor", precio: 180 }
+    ];
+
+    // =========================================================================
+    // MEMORIA MULTICAPA DE PRODUCTOS APRENDIDOS + SUGERENCIAS INTELIGENTES (MIN 3)
+    // =========================================================================
+    function obtenerProductosAprendidosUsuario() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('vales_productos_aprendidos') || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function aprenderProductoEnMemoria(nombre, precioUSD) {
+      const nom = String(nombre || '').replace(/^\d+\s+/, '').trim();
+      if (nom.length < 3) return;
+      const pNum = parseFloat(precioUSD) || 0;
+      const lista = obtenerProductosAprendidosUsuario();
+      const norm = normalizarCadenaVale(nom);
+      const existente = lista.find(x => normalizarCadenaVale(x.nombre) === norm);
+      if (existente) {
+        existente.usos = (existente.usos || 1) + 1;
+        if (pNum > 0) existente.precio = pNum;
+        existente.ts = Date.now();
+      } else {
+        lista.unshift({ nombre: nom, precio: pNum, usos: 1, ts: Date.now() });
+      }
+      lista.sort((a, b) => (b.usos || 1) - (a.usos || 1));
+      const recortada = lista.slice(0, 120);
+      const jsonStr = JSON.stringify(recortada);
+      try { localStorage.setItem('vales_productos_aprendidos', jsonStr); } catch (e) {}
+      guardarEnIDB('vales_productos_aprendidos', jsonStr);
+    }
+
+    function obtenerCatalogoUnificado() {
+      const aprendidos = obtenerProductosAprendidosUsuario().map(p => ({ ...p, aprendido: true }));
+      const vistos = new Set(aprendidos.map(p => normalizarCadenaVale(p.nombre)));
+      const base = CATALOGO_PRODUCTOS_GESTORES
+        .filter(p => !vistos.has(normalizarCadenaVale(p.nombre)))
+        .map(p => ({ ...p, aprendido: false, usos: 0 }));
+      return [...aprendidos, ...base];
+    }
+
+    function buscarSugerenciasProductos(query) {
+      const catalogo = obtenerCatalogoUnificado();
+      const q = (query || '').trim();
+      if (!q) {
+        return catalogo.slice(0, 5);
+      }
+      const qNorm = normalizarCadenaVale(q);
+      let resultados = [];
+      if (typeof Fuse !== 'undefined') {
+        const fuse = new Fuse(catalogo, { keys: ['nombre'], threshold: 0.45, includeScore: true });
+        resultados = fuse.search(q).map(r => r.item);
+      } else {
+        resultados = catalogo.filter(p => normalizarCadenaVale(p.nombre).includes(qNorm));
+      }
+      // Garantizar al menos 3 sugerencias rellenando con los más usados del catálogo si hay menos de 3
+      const nombresRes = new Set(resultados.map(r => normalizarCadenaVale(r.nombre)));
+      for (const item of catalogo) {
+        if (resultados.length >= 5) break;
+        const k = normalizarCadenaVale(item.nombre);
+        if (!nombresRes.has(k) && (resultados.length < 3)) {
+          resultados.push(item);
+          nombresRes.add(k);
+        }
+      }
+      return resultados.slice(0, 5);
+    }
+
+    function mostrarSugerenciasProducto(inputEl, prefix) {
+      const box = inputEl.parentElement && inputEl.parentElement.querySelector('.dyn-sugerencias');
+      if (!box) return;
+      const sugs = buscarSugerenciasProductos(inputEl.value);
+      if (!sugs.length) { box.style.display = 'none'; return; }
+      box.innerHTML = sugs.map(s => {
+        const safeNom = s.nombre.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const badgePrecio = s.precio > 0 ? `<span style="color:#25D366; font-weight:bold;">$${s.precio} USD</span>` : '';
+        const star = s.aprendido ? '⭐ ' : '';
+        return `<div onmousedown="seleccionarSugerenciaProducto(this, '${safeNom}', ${s.precio || 0}, '${prefix}')" style="padding:9px 12px; border-bottom:1px solid #262626; cursor:pointer; display:flex; justify-content:space-between; align-items:center; font-size:0.84rem; color:#eee;">
+          <span>${star}${s.nombre}</span>${badgePrecio}
+        </div>`;
+      }).join('');
+      box.style.display = 'block';
+    }
+
+    function ocultarSugerenciasProducto(inputEl) {
+      const box = inputEl.parentElement && inputEl.parentElement.querySelector('.dyn-sugerencias');
+      if (box) box.style.display = 'none';
+    }
+
+    function seleccionarSugerenciaProducto(el, nombre, precio, prefix) {
+      const itemDiv = el.closest('.pedido-item');
+      if (!itemDiv) return;
+      const pedIn = itemDiv.querySelector('.dyn-pedido');
+      const preIn = itemDiv.querySelector('.dyn-precio-unit');
+      if (pedIn) pedIn.value = nombre;
+      if (preIn && precio > 0 && !preIn.value) preIn.value = precio;
+      const box = el.closest('.dyn-sugerencias');
+      if (box) box.style.display = 'none';
+      recalcularPreciosYTotales(prefix);
+    }
+
+    function poblarDatalistProductos() {
+      const dl = document.getElementById('catalogo-productos');
+      if (!dl) return;
+      dl.innerHTML = CATALOGO_PRODUCTOS_GESTORES.map(p =>
+        `<option value="${p.nombre}">${p.nombre} (~$${p.precio} USD)</option>`
+      ).join('');
+    }
+    document.addEventListener('DOMContentLoaded', poblarDatalistProductos);
+
+    function normalizarCadenaVale(str) {
+      if (!str) return '';
+      return str.toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function calcularSimilitudLevenshtein(a, b) {
+      if (!a || !b) return 0;
+      if (a === b) return 1;
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return 1 - dp[m][n] / Math.max(m, n);
+    }
+
+    function corregirNombreProductoAprendido(nombreOriginal) {
+      if (!nombreOriginal || typeof nombreOriginal !== 'string') return { nombre: '', precioSugerido: null };
+      let limpio = nombreOriginal
+        .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!limpio) return { nombre: '', precioSugerido: null };
+
+      const normOriginal = normalizarCadenaVale(limpio);
+      let mejorMatch = null;
+      let mejorScore = 0;
+
+      for (const item of CATALOGO_PRODUCTOS_GESTORES) {
+        const normReal = normalizarCadenaVale(item.nombre);
+        if (normOriginal === normReal) {
+          return { nombre: item.nombre, precioSugerido: item.precio };
+        }
+        const sim = calcularSimilitudLevenshtein(normOriginal, normReal);
+        if (sim > mejorScore) {
+          mejorScore = sim;
+          mejorMatch = item;
+        }
+      }
+
+      if (mejorMatch && mejorScore >= 0.72) {
+        return { nombre: mejorMatch.nombre, precioSugerido: mejorMatch.precio };
+      }
+      return { nombre: limpio, precioSugerido: null };
+    }
+
+    // Precarga inteligente al escribir o elegir un producto en la planilla
+    function precargarProductoInteligente(inputEl, prefix) {
+      const val = inputEl.value.trim();
+      if (!val) return;
+      const res = corregirNombreProductoAprendido(val);
+      if (res.nombre && res.nombre !== val) {
+        inputEl.value = res.nombre;
+      }
+      const itemDiv = inputEl.closest('.pedido-item');
+      if (itemDiv && res.precioSugerido) {
+        const precioInput = itemDiv.querySelector('.dyn-precio-unit');
+        if (precioInput && !precioInput.value) {
+          precioInput.value = res.precioSugerido;
+          recalcularPreciosYTotales(prefix);
+          mostrarToast(`⚡ Precargado: ${res.nombre} ($${res.precioSugerido} USD)`);
+        }
+      }
+    }
+
+    // Diccionario de corrección ortográfica ampliado con patrones de los ~600 vales de Gestores
+    const DICCIONARIO_CORRECCIONES = [
+      { regex: /\bhouslex\b/gi, replacement: "Houselux", note: "Corregido 'houslex' → 'Houselux'" },
+      { regex: /\bhouslux\b/gi, replacement: "Houselux", note: "Corregido 'houslux' → 'Houselux'" },
+      { regex: /\bhuxley\b/gi, replacement: "Houselux", note: "Corregido 'huxley' → 'Houselux'" },
+      { regex: /\bestelectric\b/gi, replacement: "eléctrica", note: "Corregido 'estelectric' → 'eléctrica'" },
+      { regex: /\besteletric\b/gi, replacement: "eléctrica", note: "Corregido 'esteletric' → 'eléctrica'" },
+      { regex: /\belectric\b/gi, replacement: "eléctrica", note: "Corregido 'electric' → 'eléctrica'" },
+      { regex: /\binflarojo\b/gi, replacement: "infrarrojo", note: "Corregido 'inflarojo' → 'infrarrojo'" },
+      { regex: /\binflaroja\b/gi, replacement: "infrarroja", note: "Corregido 'inflaroja' → 'infrarroja'" },
+      { regex: /\binfrarojo\b/gi, replacement: "infrarrojo", note: "Corregido 'infrarojo' → 'infrarrojo'" },
+      { regex: /\binfraroja\b/gi, replacement: "infrarroja", note: "Corregido 'infraroja' → 'infrarroja'" },
+      { regex: /\bfogòn\b/gi, replacement: "fogón", note: "Corregido 'fogòn' → 'fogón'" },
+      { regex: /\bfogon\b/gi, replacement: "fogón", note: "Corregido 'fogon' → 'fogón'" },
+      { regex: /\bsarten\b/gi, replacement: "sartén", note: "Corregido 'sarten' → 'sartén'" },
+      { regex: /\bpetroleo\b/gi, replacement: "petróleo", note: "Corregido 'petroleo' → 'petróleo'" },
+      { regex: /\binduccion\b/gi, replacement: "inducción", note: "Corregido 'induccion' → 'inducción'" },
+      { regex: /\bmicropresion\b/gi, replacement: "micropresión", note: "Corregido 'micropresion' → 'micropresión'" },
+      { regex: /\breyna\b/gi, replacement: "Reina", note: "Corregido 'reyna' → 'Reina'" },
+      { regex: /\brecojer\b/gi, replacement: "Recoger", note: "Corregido 'recojer' → 'Recoger'" },
+      { regex: /\bMuños\b/gi, replacement: "Muñoz", note: "Corregido apellido 'Muños' → 'Muñoz'" },
+      { regex: /\bcallé\b/gi, replacement: "calle", note: "Corregido 'callé' → 'calle'" },
+      { regex: /\bTransisport\b/gi, replacement: "Transimport", note: "Corregido 'Transisport' → 'Transimport'" },
+      { regex: /\brotaría\b/gi, replacement: "rotaria", note: "Corregido 'rotaría' → 'rotaria'" },
+      { regex: /\brefrencia\b/gi, replacement: "referencia", note: "Corregido 'refrencia' → 'referencia'" },
+      { regex: /\bdetras\b/gi, replacement: "detrás", note: "Corregido 'detras' → 'detrás'" },
+      { regex: /\bsemàforo\b/gi, replacement: "semáforo", note: "Corregido 'semàforo' → 'semáforo'" },
+      { regex: /\bsemaforo\b/gi, replacement: "semáforo", note: "Corregido 'semaforo' → 'semáforo'" },
+      { regex: /\bluyano\b/gi, replacement: "Luyanó", note: "Corregido 'luyano' → 'Luyanó'" },
+      { regex: /\bboyero\b/gi, replacement: "Boyeros", note: "Corregido 'boyero' → 'Boyeros'" },
+      { regex: /\bvibora\b/gi, replacement: "Víbora", note: "Corregido 'vibora' → 'Víbora'" },
+      { regex: /\bapt(\d+)\b/gi, replacement: "Apto $1", note: "Normalizado 'apt' → 'Apto'" },
+      { regex: /\bedif(\d+)\b/gi, replacement: "Edif. $1", note: "Normalizado 'edif' → 'Edif.'" }
+    ];
+
+    // Limpieza total de emojis (incluyendo 🪀 U+1FA80), Unicode matemático, asteriscos y prefijos de WhatsApp
+    function limpiarLineaVale(linea) {
+      if (!linea) return '';
+      let s = linea.trim();
+      // Quitar cabecera de WhatsApp: [8/12 4:22 p. m.] Tata:
+      s = s.replace(/^\[\d{1,2}\/\d{1,2}[^\]]*\]\s*[^:]+:\s*/i, '');
+      // Convertir negritas/cursivas Unicode matemáticas a ASCII normal
+      s = desnormalizarTextoUnicode(s);
+      // Quitar TODOS los emojis (incluyendo 🪀 U+1FA80), selectores de variación y viñetas
+      s = s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '');
+      // Quitar asteriscos de formato WhatsApp (*Fecha:*) y espacios sobrantes al inicio
+      s = s.replace(/^\s*[*•▪▫►▶\-–—]+\s*/, '').replace(/\*/g, '').trim();
+      return s;
+    }
+
+    // Extractor universal de campos (separa etiquetas pegadas en una misma línea, acumula multilínea, NUNCA corta números)
+    function extraerCamposValeUniversal(rawInput) {
+      // Separar etiquetas que vengan pegadas en la misma línea (ej: "+53 5 1616388✨ Dirección del cliente:")
+      const preSeparado = String(rawInput || '')
+        .replace(/([^\n])([\p{Extended_Pictographic}]\s*(?:Fecha|Nombre|C\.?I\.?|#?(?:De\s+)?Tel[eé]fono|Direcci[oó]n|Pedido|Cantidad|Precio|M[eé]todo|Total|Dinero|Descontar))/gu, '$1\n$2');
+
+      const lineasLimpias = preSeparado.split(/\r?\n/).map(limpiarLineaVale).filter(Boolean);
+      const textoCompleto = lineasLimpias.join('\n');
+      const esRecoger = /RECOGER\s+EN\s+EL\s+LOCAL|\(\s*recogida\s*\)|recogida\s+en\s+(?:el\s+)?local/i.test(textoCompleto);
+
+      const esEtiquetaConocida = (l) => /^(?:Fecha|Nombre\s+del\s+Clien[te]*|Cliente|C\.?I\.?|#?\s*(?:De\s+)?Tel[eé]fono|Tel\.?|Direcci[oó]n|Pedido|Producto|Art[ií]culo|Cantidad|Precio|M[eé]todo\s+de\s+pago|Pago|Mensajer[ií]a|Total|Dinero\s+a\s+devolver|Devolver|Nombre\s+del\s+(?:gestor|comercial)|Gestor|Comercial|Descontar|Factura|Valor\s+del\s+d[oó]lar)/i.test(l);
+      const lineasUsadas = new Set();
+
+      const buscar = (patrones, permitirMultilinea = false) => {
+        for (let i = 0; i < lineasLimpias.length; i++) {
+          const l = lineasLimpias[i];
+          for (const reg of patrones) {
+            const m = l.match(reg);
+            if (m && m[1] !== undefined) {
+              lineasUsadas.add(i);
+              let partes = [];
+              if (m[1].trim()) partes.push(m[1].trim());
+              let j = i + 1;
+              while (j < lineasLimpias.length && !esEtiquetaConocida(lineasLimpias[j])) {
+                if (!permitirMultilinea && partes.length > 0) break;
+                lineasUsadas.add(j);
+                partes.push(lineasLimpias[j].trim());
+                j++;
+              }
+              return partes.join(' ').trim();
+            }
+          }
+        }
+        return '';
+      };
+
+      const res = {
+        esRecoger,
+        tipoVale: esRecoger ? 'recoger' : 'mensajeria',
+        lineasLimpias,
+        textoCompleto,
+        fecha: buscar([/^Fecha\s*:?\s*(.*)$/i]),
+        nombre: buscar([/^Nombre\s+del\s+Clien[te]*\s*:?\s*(.*)$/i, /^Cliente\s*:?\s*(.*)$/i]),
+        ci: buscar([/^C\.?I\.?\s*:\s*(.*)$/i]),
+        telCli: buscar([/^[#]?\s*(?:De\s+)?Tel[eé]fono\s+del\s+Clien[te]*\s*:?\s*(.*)$/i, /^Tel[eé]fono\s*:?\s*(.*)$/i, /^Tel\.?\s*:?\s*(.*)$/i]),
+        dirCli: buscar([/^Direcci[oó]n\s+del\s+clien[te]*\s*:?\s*(.*)$/i, /^Direcci[oó]n\s*:?\s*(.*)$/i], true),
+        pedido: buscar([/^Pedido\s*:?\s*(.*)$/i, /^Producto\s*:?\s*(.*)$/i, /^Art[ií]culo\s*:?\s*(.*)$/i], true),
+        cantidad: buscar([/^Cantidad\s*:?\s*(.*)$/i]),
+        precioArt: buscar([/^Precio\s+del\s+art[ií]culo\s*:?\s*(.*)$/i, /^Precio\s*:\s*(.*)$/i]),
+        pago: buscar([/^M[eé]todo\s+de\s+pago\s*:?\s*(.*)$/i, /^Pago\s*:?\s*(.*)$/i]),
+        precioMen: buscar([/^Precio\s+de\s+la\s+mensajer[ií]a\s*:?\s*(.*)$/i, /^Mensajer[ií]a\s*:?\s*(.*)$/i]),
+        total: buscar([/^Total\s+a\s+Reco[jg]er\s*:?\s*(.*)$/i, /^Total\s*:?\s*(.*)$/i]),
+        devolver: buscar([/^Dinero\s+a\s+devolver\s*:?\s*(.*)$/i, /^Devolver\s*:?\s*(.*)$/i]),
+        valorDolar: buscar([/^(?:Valor\s+del\s+d[oó]lar|Tasa(?:\s+del\s+d[oó]lar)?|D[oó]lar\s+a)\s*:?\s*(.*)$/i]),
+        gestor: buscar([/^Nombre\s+del\s+(?:gestor|comercial)\s*:?\s*(.*)$/i, /^(?:Gestor|Comercial)\s*:?\s*(.*)$/i]),
+        telGestor: buscar([/^[#]?\s*(?:De\s+)?Tel[eé]fono\s+del\s+(?:Gestor|Comercial)\s*:?\s*(.*)$/i]),
+        descGestor: buscar([/^Descontar\s+al\s+gestor\s*:?\s*(.*)$/i]),
+        dirLocal: buscar([/^Direcci[oó]n\s+del\s+local\s*:?\s*(.*)$/i], true),
+        notasExtra: []
+      };
+
+      // Solo guardar en notasExtra verdaderas notas de entrega/horario/aviso (NUNCA campos del vale)
+      const esNotaImportanteReal = (l) => {
+        if (!l || l.length < 5) return false;
+        if (esEtiquetaConocida(l) || /^Factura\s+/i.test(l)) return false;
+        return /^(?:importante|ojo+|nota|aviso|imag[ií]nate)\s*:?/i.test(l) ||
+          /\b(entregar|entrega|antes\s+de\s+las|despu[eé]s\s+de\s+las|entre\s+las|llamar\s+al\s+cliente|llamar\s+antes|confirmar\s+su\s+estancia|lo\s+m[aá]s\s+pronto|horario|en\s+la\s+ma[ñn]ana|en\s+la\s+tarde|mediod[ií]a)\b/i.test(l);
+      };
+
+      lineasLimpias.forEach((l, idx) => {
+        if (!lineasUsadas.has(idx) && esNotaImportanteReal(l)) {
+          const notaLimpia = l.replace(/^(?:importante|nota|aviso)\s*:\s*/i, '').trim();
+          if (notaLimpia) res.notasExtra.push(notaLimpia);
+        }
+      });
+
+      return res;
+    }
+
+    function capitalizarNombre(str) {
+      if (!str) return '';
+      return str.trim().replace(/\s+/g, ' ').split(' ')
+        .map(w => w.length > 2 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w)
+        .join(' ');
+    }
+
+    function previsualizarValeCorregido() {
+      const rawInput = document.getElementById('import-raw-text').value;
+      if (!rawInput.trim()) {
+        alertaElegante('Falta el texto', 'Por favor pega el texto de un vale primero.', 'warning');
+        return;
+      }
+
+      const log = [];
+      const campos = extraerCamposValeUniversal(rawInput);
+      const esRecoger = campos.esRecoger;
+
+      const aplicarOrt = (txt) => {
+        if (!txt) return '';
+        let t = txt;
+        DICCIONARIO_CORRECCIONES.forEach(rule => {
+          if (rule.regex.test(t)) {
+            t = t.replace(rule.regex, rule.replacement);
+            log.push(rule.note);
+          }
+        });
+        return t;
+      };
+
+      const fechaRawNorm = normalizarFecha(campos.fecha);
+      const fechaCheck = validarYCorregirFechaEstricta(fechaRawNorm);
+      const fecha = fechaCheck.fecha;
+      if (fechaCheck.corregida) {
+        log.push(`📅 Regla estricta: fecha '${campos.fecha || 'vacía'}' fuera de rango (solo hoy o mañana) → corregida a hoy (${fecha})`);
+      }
+      const nombre = capitalizarNombre(aplicarOrt(campos.nombre));
+      const ci = campos.ci;
+      const telCli = limpiarTelefonoCubano(campos.telCli);
+      const dirCli = aplicarOrt(campos.dirCli);
+      let pedido = aplicarOrt(campos.pedido);
+      const cantidad = campos.cantidad || '';
+      let precioArt = campos.precioArt;
+      const pago = campos.pago || '';
+      const precioMen = campos.precioMen;
+      const total = campos.total;
+      const devolver = campos.devolver || '';
+      const gestorGuardado = localStorage.getItem('gestor_nombre') || '';
+      const telGestorGuardado = localStorage.getItem('gestor_tel') || '';
+      const gestor = gestorGuardado || (campos.gestor || '').replace(/\s+de\s*$/i, '').trim();
+      const telGestor = telGestorGuardado || limpiarTelefonoCubano(campos.telGestor);
+      const descGestor = campos.descGestor || '';
+      const dirLocal = campos.dirLocal;
+      const notasExtra = (campos.notasExtra || []).join(' | ');
+
+      let diseno = '';
+      if (esRecoger) {
+        diseno = [
+          '🏠 _Factura a llenar por los gestores (Recoger en el local)_',
+          notasExtra ? `🏠 _Nota:_ ${notasExtra}` : null,
+          `🏠 _Fecha:_ ${fecha}`,
+          `🏠 _Nombre del Cliente:_ ${nombre}`,
+          `🏠 _Teléfono del Cliente:_ ${telCli}`,
+          `🏠 _Pedido:_ ${pedido}`,
+          `🏠 _Cantidad:_ ${cantidad || '1'}`,
+          `🏠 _Precio del artículo:_ ${precioArt}`,
+          `🏠 _Método de pago:_ ${pago}`,
+          `🏠 _Dirección del local:_ ${dirLocal || 'Primera Mano'}`,
+          `🏠 _Nombre del gestor:_ ${gestor}`,
+          `🏠 _Teléfono del Gestor:_ ${telGestor}`,
+          `🏠 _Descontar al gestor:_ ${descGestor || 'no'}`
+        ].filter(Boolean).join('\n');
+      } else {
+        diseno = [
+          '🪀 _Factura a llenar por los gestores (Mensajería)_',
+          notasExtra ? `🪀 _Nota:_ ${notasExtra}` : null,
+          `🪀 _Fecha:_ ${fecha}`,
+          `🪀 _Nombre del Cliente:_ ${nombre}`,
+          ci ? `🪀 _CI:_ ${ci}` : null,
+          `🪀 _Teléfono del Cliente:_ ${telCli}`,
+          `🪀 _Dirección del cliente:_ ${dirCli}`,
+          `🪀 _Pedido:_ ${pedido}`,
+          `🪀 _Cantidad:_ ${cantidad || '1'}`,
+          `🪀 _Precio del artículo:_ ${precioArt}`,
+          `🪀 _Método de pago:_ ${pago}`,
+          `🪀 _Precio de la mensajería:_ ${precioMen}`,
+          `🪀 _Total a Recoger:_ ${total}`,
+          `🪀 _Dinero a devolver:_ ${devolver || 'no'}`,
+          `🪀 _Nombre del gestor:_ ${gestor}`,
+          `🪀 _Teléfono del Gestor:_ ${telGestor}`,
+          `🪀 _Descontar al gestor:_ ${descGestor || 'no'}`
+        ].filter(Boolean).join('\n');
+      }
+
+      document.getElementById('import-preview-text').textContent = diseno;
+      document.getElementById('import-preview-box').style.display = 'block';
+
+      const logContainer = document.getElementById('import-corrections-log');
+      const listEl = document.getElementById('corrections-list');
+      listEl.innerHTML = (log.length ? log : ['Diseño oficial aplicado y estructura verificada.']).map(m => `<li>${m}</li>`).join('');
+      logContainer.style.display = 'block';
+
+      const alertas = auditarValeDetectado({ fecha, nombre, telCli, telGestor, dirCli, esRecoger, pago, precioArt, precioMen, total });
+      const auditBox = document.getElementById('import-audit-box');
+      const auditList = document.getElementById('import-audit-list');
+      if (auditBox && auditList) {
+        if (alertas.length > 0) {
+          auditList.innerHTML = alertas.map(a => `<li>${a}</li>`).join('');
+          auditBox.style.display = 'block';
+        } else {
+          auditBox.style.display = 'none';
+        }
+      }
+      mostrarToast('✨ Ortografía, auditoría y diseño listos.');
+    }
+
+    async function copiarValeCorregidoModal() {
+      const txt = document.getElementById('import-preview-text').textContent;
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        mostrarToast('📋 Vale corregido copiado al portapapeles.');
+      } catch (e) {
+        mostrarToast('No se pudo copiar automáticamente.');
+      }
+    }
+
+    // =========================================================================
+    // ALGORITMOS AVANZADOS DE GESTORES BOT (GEO-HABANA, AUDITORÍA, LOTE Y OLLAMA)
+    // =========================================================================
+    const GEO_HABANA_MUNICIPIOS = [
+      { municipio: "Playa", lugares: ["playa", "miramar", "siboney", "atabey", "cubanacan", "buenavista", "almendares", "flores", "jaimanitas", "santa fe", "kholy"] },
+      { municipio: "Plaza de la Revolución", lugares: ["plaza", "vedado", "nuevo vedado", "puentes grandes", "principe", "carmelo", "rampa"] },
+      { municipio: "Centro Habana", lugares: ["centro habana", "cayo hueso", "pueblo nuevo", "los sitios", "dragones", "colon"] },
+      { municipio: "La Habana Vieja", lugares: ["habana vieja", "belen", "san isidro", "jesus maria", "tallapiedra", "prado"] },
+      { municipio: "Regla", lugares: ["regla", "casablanca", "guaicanamar"] },
+      { municipio: "La Habana del Este", lugares: ["habana del este", "alamar", "cojimar", "guanabo", "camilo cienfuegos", "bahia", "guiteras", "campo florido", "villa panamericana"] },
+      { municipio: "Guanabacoa", lugares: ["guanabacoa", "chibas", "d beca", "mañana", "naranjo", "peñalver", "villa maria"] },
+      { municipio: "San Miguel del Padrón", lugares: ["san miguel", "san miguel del padron", "luyano moderno", "jacomino", "diezmero", "rocafort", "california", "virgen del camino", "san francisco de paula"] },
+      { municipio: "Diez de Octubre", lugares: ["diez de octubre", "10 de octubre", "vibora", "lawton", "santos suarez", "sevillano", "luyano", "vista alegre", "tamarindo", "acosta"] },
+      { municipio: "Cerro", lugares: ["cerro", "latinoamericano", "palatino", "las cañas", "el canal", "armada", "marti"] },
+      { municipio: "Marianao", lugares: ["marianao", "pogolotti", "los quemados", "santa felicia", "zamora", "cocolo", "cujae"] },
+      { municipio: "La Lisa", lugares: ["la lisa", "lisa", "san agustin", "arroyo arenas", "punta brava", "el cano", "versalles", "alturas de la lisa", "bello 26"] },
+      { municipio: "Boyeros", lugares: ["boyeros", "santiago de las vegas", "fontanar", "abel santamaria", "altahabana", "capdevila", "rancho boyeros", "mulgoba", "wajay", "calabazar", "mazorra"] },
+      { municipio: "Arroyo Naranjo", lugares: ["arroyo naranjo", "mantilla", "parraga", "vibora park", "calvario", "guinea", "electrico", "managua", "los pinos", "poey", "capri", "la palma", "las guasimas", "guasimas"] },
+      { municipio: "Cotorro", lugares: ["cotorro", "santa maria del rosario", "cuatro caminos", "alberro", "loma de tierra", "magdalena", "san pedro"] }
+    ];
+
+    function detectarMunicipioPorDireccion(direccion) {
+      if (!direccion || String(direccion).trim().length < 3) return null;
+      const separada = String(direccion).replace(/(\d)([a-zA-ZÁÉÍÓÚÑáéíóúñ])/g, '$1 $2');
+      const norm = normalizarCadenaVale(separada);
+      for (const m of GEO_HABANA_MUNICIPIOS) {
+        for (const lug of m.lugares) {
+          const rx = new RegExp('(?:^|\\s)' + lug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:$|\\s)', 'i');
+          if (rx.test(norm)) {
+            return { municipio: m.municipio, lugar: lug };
+          }
+        }
+      }
+      return null;
+    }
+
+    function parsearMontoCUP(rawNumStr) {
+      if (!rawNumStr) return 0;
+      const s = String(rawNumStr).trim().replace(/\s+/g, '');
+      if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return parseFloat(s.replace(/[.,]/g, '')) || 0;
+      if (s.includes('.') && s.includes(',')) {
+        return s.lastIndexOf(',') > s.lastIndexOf('.')
+          ? (parseFloat(s.replace(/\./g, '').replace(',', '.')) || 0)
+          : (parseFloat(s.replace(/,/g, '')) || 0);
+      }
+      return parseFloat(s.replace(',', '.')) || 0;
+    }
+
+    function separarValesMultiples(textoCompleto) {
+      if (!textoCompleto) return [];
+      const lineas = textoCompleto.split(/\r?\n/);
+      const bloques = [];
+      let bloqueActual = [];
+      const esInicio = (l) => {
+        const ln = normalizarCadenaVale(desnormalizarTextoUnicode(l));
+        return /factura\s+a\s+llenar/i.test(ln) || (ln.includes('factura') && (ln.includes('gestor') || ln.includes('mensajeria') || ln.includes('recoger')));
+      };
+      for (let i = 0; i < lineas.length; i++) {
+        if (esInicio(lineas[i]) && bloqueActual.length > 0) {
+          const txt = bloqueActual.join('\n').trim();
+          if (txt) bloques.push(txt);
+          bloqueActual = [];
+        }
+        bloqueActual.push(lineas[i]);
+      }
+      if (bloqueActual.length > 0) {
+        const txt = bloqueActual.join('\n').trim();
+        if (txt) bloques.push(txt);
+      }
+      return bloques;
+    }
+
+    function auditarValeDetectado(datos) {
+      const alertas = [];
+      const hoyISO = new Date().toISOString().split('T')[0];
+      if (datos.fecha && datos.fecha > hoyISO) {
+        alertas.push(`🚨 Fecha futura detectada (${datos.fecha} > hoy ${hoyISO}).`);
+      }
+      if (!datos.nombre || datos.nombre.trim().length < 2) {
+        alertas.push('⚠️ Falta el nombre o apodo del cliente.');
+      }
+      const telC = (datos.telCli || '').replace(/\D/g, '');
+      const telG = (datos.telGestor || '').replace(/\D/g, '');
+      if (telC.length > 0 && telC.length < 8) {
+        alertas.push(`⚠️ Teléfono del cliente incompleto (${datos.telCli}).`);
+      }
+      if (telC.length >= 8 && telG.length >= 8 && telC.slice(-8) === telG.slice(-8)) {
+        alertas.push('🚨 Alerta antifraude: el teléfono del cliente coincide con el del gestor.');
+      }
+      // Solo agregar al recuadro rojo de auditoría ERRORES o ALERTAS reales (nunca info neutra)
+      if (!datos.esRecoger && datos.descGestor && !/^(?:no|ningun[oa]?|nada|0|-)$/i.test(String(datos.descGestor).trim())) {
+        const mDesc = String(datos.descGestor).match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/);
+        if (mDesc) {
+          alertas.push(`ℹ️ Descontar al gestor: ${mDesc[0]} CUP (verifica y apruébalo manualmente en el total).`);
+        }
+      }
+
+      const errMat = verificarMatematicaTotalVale(datos);
+      if (errMat) {
+        alertas.push(errMat);
+      }
+      return alertas;
+    }
+
+    function detectarMonedaInteligente(datos) {
+      const pagoTxt = String((datos && datos.pago) || '').toLowerCase();
+      const artTxt = String((datos && datos.precioArt) || '').toLowerCase();
+      const totTxt = String((datos && datos.total) || '').toLowerCase();
+      const fullTxt = String((datos && datos.textoCompleto) || '').toLowerCase();
+
+      const diceMixta = /\bmixt[ao]\b/i.test(pagoTxt);
+      const diceMNEnPago = /\b(cup|mn|moneda\s+nacional|nacional|pesos?|toque|transferencia\s+cup)\b/i.test(pagoTxt);
+      const diceUSDEnPago = /\b(usd|d[oó]lar(?:es)?|zelle|mlc|eur)\b/i.test(pagoTxt);
+      const tieneTasaDolar = /(?:valor\s+del\s+d[oó]lar|tasa|toque)\s*[:=]?\s*(\d{3,4})/i.test(fullTxt);
+
+      // Revisar magnitudes numéricas en Total/Artículo si el método de pago es ambiguo
+      const numsTot = (totTxt.match(/\d+(?:[.,\s]\d{3})*/g) || []).map(parsearMontoCUP);
+      const maxTot = numsTot.length ? Math.max(...numsTot) : 0;
+
+      if (diceMixta || (diceMNEnPago && diceUSDEnPago)) {
+        return { moneda: 'MIXTA', etiqueta: '🔄 Mixta (USD + CUP)' };
+      }
+      if (diceMNEnPago || (!diceUSDEnPago && (tieneTasaDolar || (/\b(cup|mn)\b/i.test(artTxt) && !/\busd\b/i.test(artTxt)) || (maxTot >= 1000 && !/\busd\b/i.test(totTxt))))) {
+        return { moneda: 'CUP', etiqueta: '🇨🇺 Moneda Nacional (CUP)' };
+      }
+      return { moneda: 'USD', etiqueta: '💵 Dólares (USD)' };
+    }
+
+    function verificarMatematicaTotalVale(datos) {
+      if (!datos || !datos.precioArt || !datos.total) return null;
+      const esRecoger = !!datos.esRecoger;
+      const detMon = detectarMonedaInteligente(datos);
+      const esMN = detMon.moneda === 'CUP';
+
+      // Aritmética exacta con Decimal.js (fallback seguro a Number si aún no está cacheado)
+      const decAdd = (a, b) => (typeof Decimal !== 'undefined') ? new Decimal(a).plus(b).toNumber() : (a + b);
+      const decMul = (a, b) => (typeof Decimal !== 'undefined') ? new Decimal(a).times(b).toNumber() : (a * b);
+
+      // Extraer cantidades (ej: "2,2,1y1" -> [2,2,1,1], "1+1" -> [2])
+      let cants = [];
+      if (datos.cantidad) {
+        cants = (String(datos.cantidad).match(/\d+/g) || []).map(x => parseInt(x, 10)).filter(x => x > 0);
+      }
+
+      // Extraer precios de artículos (ignorando paréntesis)
+      const sinPar = String(datos.precioArt).replace(/\([^)]*\)/g, ' ');
+      const numsArt = (sinPar.match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/g) || [])
+        .map(n => esMN ? parsearMontoCUP(n) : (parseFloat(n.replace(',', '.')) || 0))
+        .filter(n => n > 0);
+      if (numsArt.length === 0) return null;
+
+      // Calcular sumaArt multiplicando por cantidad cuando corresponda
+      let sumaArt = 0;
+      if (numsArt.length === 1 && cants.length >= 1) {
+        const totalCant = cants.reduce((a, b) => a + b, 0);
+        sumaArt = decMul(numsArt[0], totalCant);
+      } else if (numsArt.length === cants.length) {
+        for (let i = 0; i < numsArt.length; i++) sumaArt = decAdd(sumaArt, decMul(numsArt[i], cants[i]));
+      } else {
+        sumaArt = numsArt.reduce((a, b) => decAdd(a, b), 0);
+      }
+
+      // Dinero a devolver (USD o CUP)
+      let devUSD = 0, devCUP = 0;
+      if (datos.devolver && !/^(?:no|ningun[oa]?|nada|0|-)$/i.test(String(datos.devolver).trim())) {
+        const mDev = String(datos.devolver).match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/);
+        if (mDev) {
+          if (/\b(cup|mn|pesos?)\b/i.test(String(datos.devolver))) devCUP = parsearMontoCUP(mDev[0]);
+          else devUSD = parseFloat(mDev[0].replace(',', '.')) || 0;
+        }
+      }
+
+      // Mensajería (distingue USD vs CUP; nunca en Recoger) menos Descontar al gestor
+      let mensCUP = 0, mensUSD = 0, descGestorCUP = 0;
+      if (!esRecoger && datos.descGestor && !/^(?:no|ningun[oa]?|nada|0|-)$/i.test(String(datos.descGestor).trim())) {
+        const mDesc = String(datos.descGestor).match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/);
+        if (mDesc) descGestorCUP = parsearMontoCUP(mDesc[0]) || 0;
+      }
+      if (!esRecoger && datos.precioMen && !/^(?:no|ningun|0)$/i.test(String(datos.precioMen).trim())) {
+        const menStr = String(datos.precioMen);
+        const mMens = menStr.match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/);
+        if (mMens) {
+          if (/\busd\b/i.test(menStr) && !/\bcup\b/i.test(menStr)) mensUSD = parseFloat(mMens[0].replace(',', '.')) || 0;
+          else mensCUP = Math.max(0, (parsearMontoCUP(mMens[0]) || 0) - descGestorCUP);
+        }
+      }
+
+      // Extraer Valor del dólar si existe (solo para convertir valor del producto USD -> CUP)
+      let tasaDolar = 0;
+      const mTasa = String(datos.valorDolar || datos.textoCompleto || '').match(/(?:valor\s+del\s+d[oó]lar|tasa|toque)?\s*[:=]?\s*(\d{3,4})/i);
+      if (datos.valorDolar) {
+        const mTD = String(datos.valorDolar).match(/\d{3,4}/);
+        if (mTD) tasaDolar = parseInt(mTD[0], 10) || 0;
+      } else if (mTasa && /(?:valor\s+del\s+d[oó]lar|tasa|toque)/i.test(String(datos.textoCompleto || ''))) {
+        tasaDolar = parseInt(mTasa[1], 10) || 0;
+      }
+
+      const totalTxt = String(datos.total);
+      if (esMN) {
+        const mTot = totalTxt.match(/\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?/g);
+        if (!mTot) return null;
+        const totalNum = Math.max(...mTot.map(parsearMontoCUP));
+        // Si el precio del artículo vino en USD (< 1000) y hay Valor del dólar, convertir SOLO el producto a CUP
+        const artEnCUP = (sumaArt < 1000 && tasaDolar >= 100) ? Math.round(decMul(sumaArt, tasaDolar)) : sumaArt;
+        const esperadoUnificado = Math.round(decAdd(decAdd(artEnCUP, devCUP), mensCUP));
+        const esperadoSoloProd = Math.round(decAdd(artEnCUP, devCUP));
+        if (artEnCUP >= 100 && totalNum > 0 && Math.abs(totalNum - esperadoUnificado) > 150 && Math.abs(totalNum - esperadoSoloProd) > 150) {
+          return `🧮 Total a Recoger en CUP no cuadra: dice ${totalNum.toLocaleString('es-ES')} CUP, pero ${esRecoger ? 'productos' : 'productos + mensajería unificados'} = ${esperadoUnificado.toLocaleString('es-ES')} CUP.`;
+        }
+      } else if (detMon.moneda === 'MIXTA') {
+        // En pago mixto (USD + CUP), validar si hay tasa del dólar disponible
+        if (tasaDolar >= 100 && sumaArt > 0) {
+          const mUSD = totalTxt.match(/(\d+(?:[.,]\d+)?)\s*usd/i);
+          const usdPagado = mUSD ? (parseFloat(mUSD[1].replace(',', '.')) || 0) : 0;
+          const numsCup = (totalTxt.replace(/\d+(?:[.,]\d+)?\s*usd/gi, ' ').match(/\d+(?:[.,\s]\d{3})*/g) || []).map(parsearMontoCUP).filter(n => n >= 100);
+          const cupPagado = numsCup.length ? Math.max(...numsCup) : 0;
+          if (usdPagado > 0 && cupPagado > 0) {
+            const eqSolo = usdPagado + (cupPagado / tasaDolar);
+            const eqMenosMens = usdPagado + (Math.max(0, cupPagado - mensCUP) / tasaDolar);
+            if (Math.abs(eqSolo - sumaArt) > 3 && Math.abs(eqMenosMens - sumaArt) > 3) {
+              return `🧮 Pago mixto posible descuadre: ${usdPagado} USD + ${cupPagado.toLocaleString('es-ES')} CUP (@ ${tasaDolar}) vs artículos ${sumaArt} USD.`;
+            }
+          }
+        }
+      } else {
+        // Extraer el total final en USD: priorizar el número después de "=" o "Total:"
+        let totUSD = 0;
+        const mDespuesEq = totalTxt.match(/(?:=|total\s*:)\s*\$?\s*(\d+(?:[.,]\d+)?)/i);
+        if (mDespuesEq) {
+          totUSD = parseFloat(mDespuesEq[1].replace(',', '.')) || 0;
+        } else {
+          const mTotUSD = totalTxt.match(/(\d+(?:[.,]\d+)?)\s*(?:usd|\$)?/i);
+          if (mTotUSD) totUSD = parseFloat(mTotUSD[1].replace(',', '.')) || 0;
+        }
+        if (totUSD > 0) {
+          const espConDev = decAdd(decAdd(sumaArt, devUSD), mensUSD);
+          const espSinDev = decAdd(sumaArt, mensUSD);
+          if (Math.abs(totUSD - espConDev) > 1 && Math.abs(totUSD - espSinDev) > 1 && !/\bo\b|dependencia/i.test(totalTxt)) {
+            return `🧮 Total a Recoger en USD no cuadra: dice ${totUSD} USD, pero el cálculo esperado es ${espConDev} USD${mensCUP > 0 ? ` (+ ${mensCUP.toLocaleString('es-ES')} CUP de mensajería)` : ''}.`;
+          }
+        }
+        if (!esRecoger && mensCUP > 0 && !/\b(cup|mn)\b/i.test(totalTxt) && !totalTxt.includes(String(mensCUP))) {
+          return `🧮 Falta incluir la mensajería (${mensCUP.toLocaleString('es-ES')} CUP) en el Total a Recoger.`;
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // MOTOR ORAMA (@orama/orama) — BÚSQUEDA TOLERANTE A ERRORES 100% OFFLINE
+    // =========================================================================
+    let _oramaDB = null;
+    let _oramaSearchFn = null;
+
+    async function inicializarMotorOrama() {
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/@orama/orama@2.0.22/dist/index.js');
+        _oramaDB = await mod.create({
+          schema: { nombre: 'string', precio: 'number' }
+        });
+        for (const p of CATALOGO_PRODUCTOS_GESTORES) {
+          await mod.insert(_oramaDB, { nombre: p.nombre, precio: p.precio });
+        }
+        _oramaSearchFn = mod.search;
+      } catch (e) {
+        // Si aún no está cacheado offline, Fuse.js + Levenshtein actúan como respaldo instantáneo
+      }
+    }
+    document.addEventListener('DOMContentLoaded', inicializarMotorOrama);
+
+    // =========================================================================
+    // MOTOR FUSE.JS + SWEETALERT2 + HTML2CANVAS + HISTORIAL Y ANTIDUPLICADOS
+    // =========================================================================
+    let _fuseProductos = null;
+    let _fuseGeoHabana = null;
+
+    function obtenerFuseProductos() {
+      if (_fuseProductos) return _fuseProductos;
+      if (typeof Fuse !== 'undefined') {
+        _fuseProductos = new Fuse(CATALOGO_PRODUCTOS_GESTORES, {
+          keys: ['nombre'],
+          threshold: 0.35,
+          includeScore: true
+        });
+      }
+      return _fuseProductos;
+    }
+
+    function obtenerFuseGeoHabana() {
+      if (_fuseGeoHabana) return _fuseGeoHabana;
+      if (typeof Fuse !== 'undefined') {
+        const flat = [];
+        GEO_HABANA_MUNICIPIOS.forEach(m => {
+          m.lugares.forEach(l => flat.push({ municipio: m.municipio, lugar: l }));
+        });
+        _fuseGeoHabana = new Fuse(flat, {
+          keys: ['lugar'],
+          threshold: 0.25,
+          includeScore: true
+        });
+      }
+      return _fuseGeoHabana;
+    }
+
+    // Mejora de corregirNombreProductoAprendido con Fuse.js (fallback a Levenshtein offline)
+    const _corregirProductoBase = corregirNombreProductoAprendido;
+    corregirNombreProductoAprendido = function(nombreOriginal) {
+      const fuse = obtenerFuseProductos();
+      if (fuse && nombreOriginal && nombreOriginal.trim().length >= 3) {
+        const res = fuse.search(nombreOriginal.trim());
+        if (res && res.length > 0 && res[0].score <= 0.32) {
+          return { nombre: res[0].item.nombre, precioSugerido: res[0].item.precio };
+        }
+      }
+      return _corregirProductoBase(nombreOriginal);
+    };
+
+    // Mejora de detectarMunicipioPorDireccion con Motor HabanaDirecciones 5.0 (100% offline) + Fuse.js
+    const _detectarMunBase = detectarMunicipioPorDireccion;
+    detectarMunicipioPorDireccion = function(direccion) {
+      if (typeof HabanaDirecciones !== 'undefined' && typeof HabanaDirecciones.analizar === 'function' && direccion && direccion.trim().length >= 3) {
+        try {
+          const r = HabanaDirecciones.analizar(direccion);
+          if (r && r.encontrado && r.municipio) {
+            return {
+              municipio: r.municipio,
+              lugar: r.barrio || r.municipio,
+              confianza: r.confianza,
+              lat: r.lat,
+              lng: r.lng,
+              googleMapsUrl: r.googleMapsUrl
+            };
+          }
+        } catch (e) {}
+      }
+      const exacto = _detectarMunBase(direccion);
+      if (exacto) return exacto;
+      const fuse = obtenerFuseGeoHabana();
+      if (fuse && direccion && direccion.trim().length >= 4) {
+        const palabras = normalizarCadenaVale(direccion).split(' ').filter(w => w.length >= 4);
+        for (let i = 0; i < palabras.length; i++) {
+          const cand = i + 1 < palabras.length ? palabras[i] + ' ' + palabras[i + 1] : palabras[i];
+          const r = fuse.search(cand);
+          if (r && r.length > 0 && r[0].score <= 0.22) {
+            return { municipio: r[0].item.municipio, lugar: r[0].item.lugar };
+          }
+        }
+      }
+      return null;
+    };
+
+    // Tarifas de referencia por municipio de La Habana (solo sugerencia con 1 toque, nunca sobrescribe sola)
+    const TARIFAS_REF_HABANA = {
+      'Arroyo Naranjo': 1500, 'Diez de Octubre': 1500, 'Boyeros': 2000, 'Cerro': 1800,
+      'San Miguel del Padrón': 1800, 'Cotorro': 2500, 'Guanabacoa': 2200, 'Regla': 2200,
+      'La Habana Vieja': 2000, 'Centro Habana': 2000, 'Plaza de la Revolución': 2000,
+      'Marianao': 2200, 'Playa': 2500, 'La Lisa': 2500, 'La Habana del Este': 3000
+    };
+
+    // Indicador en vivo 100% offline de municipio, barrio, mapa y tarifa sugerida debajo de #m-dir
+    document.addEventListener('DOMContentLoaded', () => {
+      const dirInput = document.getElementById('m-dir');
+      if (!dirInput) return;
+      const badge = document.createElement('div');
+      badge.id = 'm-dir-geo-badge';
+      badge.style.cssText = 'font-size:0.78rem; color:#25D366; margin-top:5px; min-height:18px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;';
+      dirInput.insertAdjacentElement('afterend', badge);
+      window.actualizarGeoBadgeDireccion = () => {
+        const val = dirInput.value.trim();
+        if (val.length < 3) { badge.innerHTML = ''; return; }
+        const geo = detectarMunicipioPorDireccion(val);
+        if (geo) {
+          const tarifa = TARIFAS_REF_HABANA[geo.municipio] || 0;
+          const mapLink = geo.googleMapsUrl ? `<a href="${geo.googleMapsUrl}" target="_blank" rel="noopener" style="color:#60a5fa; text-decoration:underline; font-size:0.74rem;">🗺️ Mapa</a>` : '';
+          const tarifaBtn = tarifa > 0 ? `<button type="button" onclick="aplicarTarifaSugerida(${tarifa})" style="background:#1f2937; border:1px solid #d4af37; color:#d4af37; border-radius:6px; padding:2px 7px; font-size:0.72rem; cursor:pointer;">💰 Sugerido: ${tarifa} CUP (Aplicar)</button>` : '';
+          badge.innerHTML = `<span style="color:#25D366;">📍 ${geo.municipio}${geo.lugar && geo.lugar !== geo.municipio ? ' · ' + geo.lugar : ''}</span> ${mapLink} ${tarifaBtn}`;
+        } else {
+          badge.innerHTML = '<span style="color:#ffaa00;">📍 Municipio no identificado aún (agrega reparto o municipio)</span>';
+        }
+      };
+      dirInput.addEventListener('input', window.actualizarGeoBadgeDireccion);
+      dirInput.addEventListener('change', window.actualizarGeoBadgeDireccion);
+    });
+
+    function aplicarTarifaSugerida(monto) {
+      const el = document.getElementById('m-precio-mensajeria');
+      const mon = document.getElementById('m-moneda-mensajeria');
+      if (el) el.value = String(monto);
+      if (mon) mon.value = 'CUP';
+      recalcularTotalMensajeria();
+      mostrarToast(`✅ Mensajería aplicada: ${monto} CUP`);
+    }
+
+    function abrirModalHistorial() {
+      const cont = document.getElementById('historial-lista');
+      const hist = JSON.parse(localStorage.getItem('vales_historial_local') || '[]');
+      if (!hist.length) {
+        cont.innerHTML = '<p style="color:#aaa; text-align:center; font-size:0.85rem;">Aún no tienes vales guardados en el historial.</p>';
+      } else {
+        cont.innerHTML = hist.map((h, i) => `
+          <div style="background:#121212; border:1px solid #333; border-radius:10px; padding:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:0.78rem; color:#d4af37;">
+              <span>📅 ${h.fecha} · 📞 ${h.tel || 'Sin tel'}</span>
+              <button type="button" onclick="copiarValeHistorial(${i})" style="background:#25D366; color:#000; border:none; border-radius:6px; padding:3px 8px; font-weight:bold; cursor:pointer;">📋 Copiar</button>
+            </div>
+            <div style="font-size:0.8rem; color:#ddd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📦 ${h.pedido || 'Vale'}</div>
+          </div>
+        `).join('');
+      }
+      document.getElementById('modal-historial').style.display = 'flex';
+    }
+
+    function cerrarModalHistorial() {
+      document.getElementById('modal-historial').style.display = 'none';
+    }
+
+    async function copiarValeHistorial(idx) {
+      const hist = JSON.parse(localStorage.getItem('vales_historial_local') || '[]');
+      if (hist[idx] && hist[idx].texto) {
+        try {
+          await navigator.clipboard.writeText(hist[idx].texto);
+          mostrarToast('📋 Vale del historial copiado.');
+        } catch (e) {
+          mostrarToast('No se pudo copiar.');
+        }
+      }
+    }
+
+    // Notificación profesional con SweetAlert2 (fallback al toast nativo si no ha cargado)
+    function alertaElegante(titulo, texto, icono = 'info') {
+      if (typeof Swal !== 'undefined') {
+        Swal.fire({
+          title: titulo,
+          text: texto,
+          icon: icono,
+          background: '#151515',
+          color: '#ffffff',
+          confirmButtonColor: '#d4af37',
+          confirmButtonText: 'Entendido'
+        });
+      } else {
+        mostrarToast(`${titulo}: ${texto}`);
+      }
+    }
+
+    // Exportar imagen profesional del vale usando html2canvas
+    async function exportarImagenValeModal() {
+      const previewEl = document.getElementById('import-preview-text');
+      if (!previewEl || !previewEl.textContent.trim()) return;
+      if (typeof html2canvas === 'undefined') {
+        alertaElegante('Sin conexión', 'La librería de imágenes aún no se ha cacheado. Conéctate una vez para habilitarla offline.', 'warning');
+        return;
+      }
+      try {
+        mostrarToast('📸 Generando imagen del vale...');
+        const canvas = await html2canvas(previewEl, { backgroundColor: '#0d0d0d', scale: 2 });
+        const link = document.createElement('a');
+        link.download = `vale-primera-mano-${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        mostrarToast('✅ Imagen del vale descargada.');
+      } catch (e) {
+        mostrarToast('No se pudo generar la imagen.');
+      }
+    }
+
+    // Historial local + detección de duplicados (100% offline en localStorage + IndexedDB)
+    function guardarValeEnHistorial(textoVale, telCliente, pedido) {
+      try {
+        const hist = JSON.parse(localStorage.getItem('vales_historial_local') || '[]');
+        const hoy = new Date().toISOString().split('T')[0];
+        const duplicado = hist.find(h => h.fecha === hoy && h.tel === telCliente && h.pedido === pedido && telCliente);
+        if (duplicado) {
+          alertaElegante('⚠️ Posible Vale Duplicado', `Ya registraste hoy un vale para el teléfono ${telCliente} con "${pedido}". Revisa antes de enviarlo.`, 'warning');
+        }
+        hist.unshift({ fecha: hoy, tel: telCliente || '', pedido: pedido || '', texto: textoVale, ts: Date.now() });
+        const recortado = hist.slice(0, 50);
+        const jsonStr = JSON.stringify(recortado);
+        localStorage.setItem('vales_historial_local', jsonStr);
+        guardarEnIDB('vales_historial_local', jsonStr);
+      } catch (e) {}
+    }
+
+    // Inicializar iconos Lucide cuando esté disponible
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+    });
+
+    // Hook para detectar múltiples vales al pegar en el textarea
+    document.addEventListener('DOMContentLoaded', () => {
+      const ta = document.getElementById('import-raw-text');
+      if (!ta) return;
+      ta.addEventListener('input', () => {
+        const bloques = separarValesMultiples(ta.value);
+        const box = document.getElementById('import-multi-selector');
+        const btns = document.getElementById('import-multi-buttons');
+        if (bloques.length > 1 && box && btns) {
+          box.style.display = 'block';
+          btns.innerHTML = '';
+          bloques.forEach((b, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = `Vale #${idx + 1}`;
+            btn.style.cssText = 'background:#4f46e5;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.78rem;cursor:pointer;font-weight:bold;';
+            btn.onclick = () => {
+              ta.value = b;
+              box.style.display = 'none';
+              previsualizarValeCorregido();
+            };
+            btns.appendChild(btn);
+          });
+        } else if (box) {
+          box.style.display = 'none';
+        }
+      });
+    });
+
+    function limpiarTelefonoCubano(tel) {
+      if (!tel) return '';
+      // Separar múltiples teléfonos (ej: "+53 5 8057822 / 54209934" o "58057822 o 54209934") sin cortar ninguno
+      const partes = String(tel).split(/[\/,;|\n]|\s+[oy]\s+/i).map(p => p.trim()).filter(Boolean);
+      const limpios = partes.map(p => {
+        let digits = p.replace(/[^\d+]/g, '');
+        digits = digits.replace(/^\+?53(?=\d{8}$)/, '');
+        return digits.replace(/^\+/, '');
+      }).filter(Boolean);
+      return limpios.length > 0 ? limpios.join(' / ') : String(tel).trim();
+    }
+
+    // =========================================================================
+    // REGLA ESTRICTA DE FECHA (SOLO HOY O MAÑANA - USA DAY.JS + FALLBACK LOCAL)
+    // =========================================================================
+    function obtenerRangoFechasPermitidas() {
+      if (typeof dayjs !== 'undefined') {
+        return {
+          hoy: dayjs().format('YYYY-MM-DD'),
+          manana: dayjs().add(1, 'day').format('YYYY-MM-DD')
+        };
+      }
+      const d = new Date();
+      const fmt = (dt) => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+      const hoy = fmt(d);
+      const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      return { hoy, manana: fmt(m) };
+    }
+
+    function validarYCorregirFechaEstricta(fechaISO) {
+      const { hoy, manana } = obtenerRangoFechasPermitidas();
+      if (!fechaISO || !/^\d{4}-\d{2}-\d{2}$/.test(fechaISO)) {
+        return { fecha: hoy, corregida: true };
+      }
+      if (fechaISO < hoy || fechaISO > manana) {
+        return { fecha: hoy, corregida: true };
+      }
+      return { fecha: fechaISO, corregida: false };
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const { hoy, manana } = obtenerRangoFechasPermitidas();
+      ['m-fecha', 'r-fecha'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.min = hoy;
+        el.max = manana;
+        if (!el.value || el.value < hoy || el.value > manana) {
+          el.value = hoy;
+        }
+        el.addEventListener('change', () => {
+          const chk = validarYCorregirFechaEstricta(el.value);
+          if (chk.corregida) {
+            el.value = chk.fecha;
+            mostrarToast(`📅 Solo se permiten vales de hoy (${hoy}) o mañana (${manana}). Corregido a hoy.`);
+          }
+        });
+      });
+    });
+
+    function normalizarFecha(fechaStr) {
+      if (!fechaStr) return '';
+      let f = fechaStr.trim();
+      const anioActual = String(new Date().getFullYear());
+
+      // 1. Formato con mes en texto o abreviado (incluye "1ro de noviembre", "1/Dic/26", "29 nov 26", "18 se noviembre")
+      const mesesMap = {
+        ene: '01', feb: '02', mar: '03', abr: '04', may: '05', jun: '06',
+        jul: '07', ago: '08', sep: '09', set: '09', oct: '10', nov: '11', dic: '12'
+      };
+      const fSinOrd = f.toLowerCase().replace(/\b(\d{1,2})(?:ro|do|to|mo)\b/gi, '$1');
+      const mNamed = fSinOrd.match(/(\d{1,2})\s*(?:[\/\.\-\s]+(?:de|se)?\s*)?(enero|ene|febrero|feb|marzo|mar|abril|abr|mayo|may|junio|jun|julio|jul|agosto|ago|septiembre|sep|setiembre|set|octubre|oct|noviembre|nov|diciembre|dic)(?:[\/\.\-,\s]+(?:del?\s*)?(\d{2,4}))?/i);
+      if (mNamed) {
+        const dia = mNamed[1].padStart(2, '0');
+        const mes = mesesMap[mNamed[2].slice(0, 3)] || '01';
+        let anio = mNamed[3] ? (mNamed[3].length === 2 ? '20' + mNamed[3] : mNamed[3]) : anioActual;
+        return `${anio}-${mes}-${dia}`;
+      }
+
+      // 2. Formato numérico DD/MM, DD.MM.YY, DD%MM (incluso si trae notas después como "1/12...OJOOO")
+      const mNum = f.match(/(\d{1,2})\s*[\/\.\-%]\s*(\d{1,2})(?:\s*[\/\.\-%]\s*(\d{2,4}))?/);
+      if (mNum) {
+        let dia = mNum[1].padStart(2, '0');
+        let mes = mNum[2].padStart(2, '0');
+        let anio = mNum[3] ? (mNum[3].length === 2 ? '20' + mNum[3] : mNum[3]) : anioActual;
+        return `${anio}-${mes}-${dia}`;
+      }
+
+      return f;
+    }
+
+    function procesarImportacion() {
+      const rawInput = document.getElementById('import-raw-text').value;
+      if (!rawInput.trim()) {
+        alert('⚠️ Por favor pega el texto de un vale para importar.');
+        return;
+      }
+
+      const log = [];
+      log.push('Iniciando análisis de estructura...');
+
+      // 1. Limpiar encabezados de chat de WhatsApp
+      let lineas = rawInput.split('\n');
+      let lineasLimpias = [];
+      for (let l of lineas) {
+        let lTrim = l.trim();
+        // Quitar sellos como: [17/10 4:37 p. m.] +53 5 1349671:
+        let sinWhatsApp = lTrim.replace(/^\[\d{1,2}\/\d{1,2}[^\]]+\]\s*[^:]+:\s*/i, '');
+        if (sinWhatsApp.length > 0) {
+          lineasLimpias.push(sinWhatsApp);
+        }
+      }
+      if (lineasLimpias.length < lineas.length) {
+        log.push('Detectados y removidos prefijos automáticos de WhatsApp.');
+      }
+
+      let textoTrabajo = lineasLimpias.join('\n');
+
+      // 2. Extraer Nota Importante si existe
+      let notaExtraida = '';
+      let mNota = textoTrabajo.match(/[⁉?]{2,}Importante:\s*([^⁉?\n]+)[⁉?]{2,}/i);
+      if (mNota) {
+        notaExtraida = mNota[1].trim();
+        log.push('Detectada Nota Importante: "' + notaExtraida + '"');
+      }
+
+      // 3. Detectar Modalidad: Mensajería o Recoger en Local
+      let esRecoger = /RECOGER\s+EN\s+EL\s+LOCAL/i.test(textoTrabajo);
+      let tipoVale = esRecoger ? 'recoger' : 'mensajeria';
+      log.push(`Tipo de vale detectado: ${esRecoger ? '🏪 Recoger en el Local' : '🚚 Mensajería'}`);
+
+      // 4. Usar extractor universal tolerante a emojis (🪀), Unicode y falta de ":"
+      const campos = extraerCamposValeUniversal(rawInput);
+      esRecoger = campos.esRecoger;
+      tipoVale = campos.tipoVale;
+      let valFecha = campos.fecha;
+      let valNombre = capitalizarNombre(campos.nombre);
+      let valCI = campos.ci;
+      let valTelCliente = campos.telCli;
+      let valDirCliente = campos.dirCli;
+      let valPedido = campos.pedido;
+      let valCantidad = campos.cantidad;
+      let valPrecioArt = campos.precioArt;
+      let valPago = campos.pago;
+      let valPrecioMen = campos.precioMen;
+      let valTotal = campos.total;
+      let valDevolver = campos.devolver;
+      let valGestor = campos.gestor;
+      let valTelGestor = campos.telGestor;
+      let valDescGestor = campos.descGestor;
+      let valDirLocal = campos.dirLocal;
+
+      // 6. Aplicar correcciones ortográficas sobre pedido, dirección y nombres
+      function aplicarOrtografia(texto) {
+        if (!texto) return '';
+        let t = texto;
+        DICCIONARIO_CORRECCIONES.forEach(rule => {
+          if (rule.regex.test(t)) {
+            t = t.replace(rule.regex, rule.replacement);
+            log.push(rule.note);
+          }
+        });
+        return t;
+      }
+
+      valPedido = aplicarOrtografia(valPedido);
+      valDirCliente = aplicarOrtografia(valDirCliente);
+      valNombre = aplicarOrtografia(valNombre);
+
+      // Limpieza de trailing "de" o caracteres sueltos en el gestor
+      if (valGestor) {
+        let gLimpio = valGestor.replace(/\s+de\s*$/i, '').trim();
+        if (gLimpio !== valGestor) {
+          log.push(`Nombre de gestor limpiado: "${valGestor}" -> "${gLimpio}"`);
+          valGestor = gLimpio;
+        }
+      }
+
+      // Normalización de teléfonos
+      let telCliLimpio = limpiarTelefonoCubano(valTelCliente);
+      if (telCliLimpio !== valTelCliente && valTelCliente) {
+        log.push(`Teléfono cliente corregido: ${valTelCliente} -> ${telCliLimpio}`);
+        valTelCliente = telCliLimpio;
+      }
+
+      let telGestLimpio = limpiarTelefonoCubano(valTelGestor);
+      if (telGestLimpio !== valTelGestor && valTelGestor) {
+        log.push(`Teléfono gestor corregido: ${valTelGestor} -> ${telGestLimpio}`);
+        valTelGestor = telGestLimpio;
+      }
+
+      // Normalización y regla estricta de fecha (solo hoy o mañana; si excede, corrige a hoy)
+      let fechaNorm = normalizarFecha(valFecha);
+      const fechaStrict = validarYCorregirFechaEstricta(fechaNorm);
+      if (fechaStrict.corregida) {
+        log.push(`📅 Regla estricta: fecha '${valFecha || 'vacía'}' fuera de rango → corregida automáticamente a hoy (${fechaStrict.fecha})`);
+      } else if (fechaStrict.fecha !== valFecha && valFecha) {
+        log.push(`Fecha normalizada a formato estándar: ${valFecha} -> ${fechaStrict.fecha}`);
+      }
+      valFecha = fechaStrict.fecha;
+
+      // Si devolver o descontar están vacíos o dicen nada, poner "no"
+      if (!valDevolver.trim() || valDevolver.toLowerCase() === 'ninguno') {
+        valDevolver = 'no';
+      }
+      if (!valDescGestor.trim()) {
+        valDescGestor = 'no';
+      }
+
+      // 7. Volcar datos en el formulario correspondiente
+      cambiarTipoVale(tipoVale);
+
+      const pref = tipoVale === 'mensajeria' ? 'm' : 'r';
+
+      const notaFinal = notaExtraida || (campos.notasExtra && campos.notasExtra.length ? campos.notasExtra.join(' | ') : '');
+      if (notaFinal) {
+        document.getElementById(`${pref}-nota`).value = notaFinal;
+      }
+      if (valFecha) {
+        document.getElementById(`${pref}-fecha`).value = valFecha;
+      }
+      if (valNombre) {
+        document.getElementById(`${pref}-nombre`).value = valNombre;
+      }
+      if (tipoVale === 'mensajeria' && valCI) {
+        document.getElementById('m-ci').value = valCI;
+      }
+      if (valTelCliente) {
+        document.getElementById(`${pref}-tel`).value = valTelCliente;
+      }
+
+      // Artículos / Pedidos: solo reemplazar si se extrajo al menos un pedido (nunca borrar los del usuario)
+      const pedContainer = document.getElementById(`${pref}-pedidos-container`);
+      if (valPedido) pedContainer.innerHTML = '';
+
+      // Catálogo oficial de artículos ordenado por especificidad
+      const CATALOGO_ARTICULOS = [
+        'ventilador de pedestal',
+        'ventilador de pared',
+        'ventilador de mesa',
+        'ventilador mini ciclon',
+        'ventilador mini ciclón',
+        'ventilador',
+        'olla arrocera',
+        'olla reina',
+        'arrocera',
+        'cocina infrarroja',
+        'fogon infrarrojo',
+        'fogón infrarrojo',
+        'infrarroja',
+        'batidora',
+        'cafetera'
+      ];
+
+      function segmentarArticulos(texto) {
+        if (!texto) return ['Artículo'];
+        let clean = texto.trim();
+
+        // 1. Separar por saltos de línea o comas
+        let partesIniciales = clean.split(/\r?\n|[,\t]/)
+                                   .map(p => p.trim())
+                                   .filter(p => p.length > 0);
+
+        let articulosFinales = [];
+
+        partesIniciales.forEach(parte => {
+          let subpartes = [parte];
+
+          // Separar por " y " o " + " si no es combo
+          if (!/^\s*un\s+combo\b/i.test(parte) && /\s+(?:y|\+)\s+/i.test(parte)) {
+            subpartes = parte.split(/\s+(?:y|\+)\s+/i)
+                             .map(s => s.trim())
+                             .filter(s => s.length > 0);
+          }
+
+          subpartes.forEach(sub => {
+            // Detección de múltiples artículos pegados sin separador (ej: "ventilador de pedestal ventilador de pared")
+            let matches = [];
+            CATALOGO_ARTICULOS.forEach(catItem => {
+              let regex = new RegExp('\\b' + catItem.replace(/\s+/g, '\\s+') + '\\b', 'gi');
+              let m;
+              while ((m = regex.exec(sub)) !== null) {
+                matches.push({
+                  index: m.index,
+                  length: m[0].length,
+                  term: catItem
+                });
+              }
+            });
+
+            if (matches.length > 1) {
+              matches.sort((a, b) => a.index - b.index);
+              let filtered = [];
+              let lastEnd = -1;
+              for (let match of matches) {
+                if (match.index >= lastEnd) {
+                  filtered.push(match);
+                  lastEnd = match.index + match.length;
+                }
+              }
+
+              if (filtered.length > 1) {
+                for (let i = 0; i < filtered.length; i++) {
+                  let start = filtered[i].index;
+                  let prefixMatch = sub.substring(0, start).match(/(?:^|\s)(\d+)\s*$/);
+                  if (prefixMatch) {
+                    start -= prefixMatch[0].length;
+                    if (start < 0) start = 0;
+                  }
+                  let end = (i < filtered.length - 1) ? filtered[i + 1].index : sub.length;
+                  let nextPrefixMatch = sub.substring(start, end).match(/\s+(\d+)\s*$/);
+                  if (nextPrefixMatch && i < filtered.length - 1) {
+                    end -= nextPrefixMatch[0].length;
+                  }
+
+                  let seg = sub.substring(start, end).trim()
+                               .replace(/^(?:y|\+|\,)\s*/i, '')
+                               .replace(/\s*(?:y|\+|\,)$/i, '')
+                               .trim();
+                  if (seg) articulosFinales.push(seg);
+                }
+                return;
+              }
+            }
+
+            articulosFinales.push(sub);
+          });
+        });
+
+        return articulosFinales.length > 0 ? articulosFinales : [clean];
+      }
+
+      let listaArticulos = segmentarArticulos(valPedido);
+      if (listaArticulos.length > 1) {
+        log.push(`Detectados y separados ${listaArticulos.length} artículos en el pedido`);
+      }
+
+      // Cantidades: extraer lista de números (incluye formatos como "1+1", "2, 1", "1 y 1")
+      let listaCantidades = [];
+      if (valCantidad) {
+        let cParts = valCantidad.split(/[,+y\s]+/).filter(x => /^\d+$/.test(x));
+        if (cParts.length > 1 && listaArticulos.length === 1) {
+          // Ej: Cantidad: 1+1 para un solo artículo -> sumar (2)
+          const suma = cParts.reduce((a, b) => a + parseInt(b, 10), 0);
+          listaCantidades = [String(suma)];
+        } else {
+          listaCantidades = cParts;
+        }
+      }
+
+      // Si la cantidad total declarada coincide con el número de artículos separados y solo había un número (ej: Cantidad: 2 para 2 artículos)
+      let asignacionCantidades = [];
+      if (listaCantidades.length === listaArticulos.length) {
+        asignacionCantidades = listaCantidades;
+      } else if (listaCantidades.length === 1 && parseInt(listaCantidades[0]) === listaArticulos.length && listaArticulos.length > 1) {
+        asignacionCantidades = listaArticulos.map(() => '1');
+        log.push(`Cantidad total distribuida: 1 para cada uno de los ${listaArticulos.length} artículos`);
+      } else {
+        asignacionCantidades = listaCantidades;
+      }
+
+      // Extracción de precios individuales por producto (ignora equivalentes en CUP entre paréntesis como "(23,640)")
+      let listaPreciosExtraidos = [];
+      if (valPrecioArt) {
+        let sinParentesis = valPrecioArt.replace(/\([^)]*\)/g, ' ');
+        let cleanPrecios = sinParentesis.replace(/usd|cup|mn|\$/gi, ' ').trim();
+        let tokens = cleanPrecios.split(/[,\+\n]+/).map(t => t.trim()).filter(Boolean);
+        tokens.forEach(tok => {
+          tok.split(/\s+/).filter(Boolean).forEach(s => {
+            let n = parseFloat(s);
+            if (!isNaN(n) && n > 0) listaPreciosExtraidos.push(n);
+          });
+        });
+      }
+
+      listaArticulos.forEach((art, idx) => {
+        agregarPedidoItem(pref);
+        const itemsDom = pedContainer.querySelectorAll('.pedido-item');
+        const ultimo = itemsDom[itemsDom.length - 1];
+        if (ultimo) {
+          ultimo.querySelector('.dyn-pedido').value = art;
+          if (asignacionCantidades[idx]) {
+            ultimo.querySelector('.dyn-cant').value = asignacionCantidades[idx];
+          } else {
+            ultimo.querySelector('.dyn-cant').value = '1';
+          }
+          // Asignar precio individual al producto si está disponible y aprenderlo en memoria multicapa
+          if (listaPreciosExtraidos[idx]) {
+            ultimo.querySelector('.dyn-precio-unit').value = listaPreciosExtraidos[idx];
+          }
+          aprenderProductoEnMemoria(art, listaPreciosExtraidos[idx] || 0);
+        }
+      });
+
+      // Recalcular totales, pero conservar exactamente el texto original de Precio del artículo del vale
+      recalcularPreciosYTotales(pref);
+      if (valPrecioArt) {
+        document.getElementById(`${pref}-precio`).value = valPrecioArt;
+      }
+      if (listaPreciosExtraidos.length > 1) {
+        log.push(`Precios individuales asignados y sumados automáticamente (${listaPreciosExtraidos.join(' + ')} USD)`);
+      }
+
+      // Método de pago selector (usa detector inteligente de moneda CUP / USD / MIXTA)
+      const monDetectada = detectarMonedaInteligente(campos);
+      {
+        let pSel = document.getElementById(`${pref}-pago`);
+        if (monDetectada.moneda === 'CUP') {
+          pSel.value = 'Moneda nacional 10 pesos por encima del toque';
+        } else if (monDetectada.moneda === 'MIXTA') {
+          pSel.value = 'Mixta USD MN';
+        } else {
+          pSel.value = 'USD';
+        }
+        toggleOpcionToque(pref);
+        if (campos.valorDolar) {
+          const mTasa = String(campos.valorDolar).match(/\d{3,4}/);
+          if (mTasa) {
+            const toqueEl = document.getElementById(`${pref}-toque`);
+            if (toqueEl) {
+              toqueEl.value = mTasa[0];
+              recalcularPreciosYTotales(pref);
+            }
+          }
+        }
+      }
+      const descuadreImp = verificarMatematicaTotalVale(campos);
+      if (descuadreImp) {
+        log.push(descuadreImp);
+        alertaElegante('⚠️ Descuadre Detectado', descuadreImp, 'warning');
+      }
+
+      if (tipoVale === 'mensajeria') {
+        if (valDirCliente) {
+          document.getElementById('m-dir').value = valDirCliente;
+          if (typeof window.actualizarGeoBadgeDireccion === 'function') window.actualizarGeoBadgeDireccion();
+        }
+        
+        // Asignar primero el dinero a devolver para que el cálculo del total lo incluya
+        document.getElementById('m-devolver').value = valDevolver;
+
+        // Precio y moneda de mensajería (por defecto en CUP)
+        if (valPrecioMen) {
+          if (/no|ninguno|0/i.test(valPrecioMen.trim())) {
+            document.getElementById('m-precio-mensajeria').value = '0';
+            document.getElementById('m-moneda-mensajeria').value = 'CUP';
+          } else {
+            let numMen = valPrecioMen.match(/\d[\d\s.,]*/);
+            if (numMen) {
+              const esUSD = /usd/i.test(valPrecioMen);
+              const valNum = esUSD ? parseFloat(numMen[0].replace(',', '.')) : parsearMontoCUP(numMen[0]);
+              document.getElementById('m-precio-mensajeria').value = !isNaN(valNum) ? String(valNum) : numMen[0].replace(/\s+/g, '');
+              document.getElementById('m-moneda-mensajeria').value = esUSD ? 'USD' : 'CUP';
+            }
+          }
+        } else {
+          document.getElementById('m-moneda-mensajeria').value = 'CUP';
+        }
+
+        // Ejecutar el cálculo automático que suma artículos + dinero a devolver (formato "25,30 mas 5 d ( Total: 60 USD )")
+        recalcularTotalMensajeria();
+
+        if (valDescGestor) document.getElementById('m-desc-gestor').value = valDescGestor;
+      } else {
+        if (valTotal) document.getElementById('r-total').value = valTotal;
+        if (valDirLocal) {
+          document.getElementById('r-direccion').value = valDirLocal;
+        }
+      }
+
+      // NUNCA sobrescribir los datos guardados del gestor del usuario
+      const gSaved = localStorage.getItem('gestor_nombre') || '';
+      const tSaved = localStorage.getItem('gestor_tel') || '';
+      if (gSaved) {
+        document.getElementById(`${pref}-gestor`).value = gSaved;
+      } else if (valGestor) {
+        document.getElementById(`${pref}-gestor`).value = valGestor;
+      }
+      if (tSaved) {
+        document.getElementById(`${pref}-tel-gestor`).value = tSaved;
+      } else if (valTelGestor) {
+        document.getElementById(`${pref}-tel-gestor`).value = valTelGestor;
+      }
+
+      // Mostrar log de correcciones en modal
+      const cLog = document.getElementById('import-corrections-log');
+      const cList = document.getElementById('corrections-list');
+      cList.innerHTML = '';
+      log.forEach(item => {
+        let li = document.createElement('li');
+        li.textContent = item;
+        cList.appendChild(li);
+      });
+      cLog.style.display = 'block';
+
+      setTimeout(() => {
+        cerrarModalImportar();
+        mostrarToast('✅ ¡Vale importado y corregido con éxito!');
+        window.scrollTo({ top: 180, behavior: 'smooth' });
+      }, 1600);
+    }
+  </script>
+</body>
+</html>
